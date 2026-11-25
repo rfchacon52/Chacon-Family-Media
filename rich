@@ -1,0 +1,8 @@
+EFS_SG=$(aws ec2 create-security-group \
+  --group-name "efs-mount-sg" \
+  --description "Security group for EFS mount targets" \
+  --vpc-id  "vpc-02fdd4bb2ed3f0703" \
+  --query "GroupId" \
+  --output text)
+
+echo "Use this in --security-groups: $EFS_SG"
