@@ -1,4 +1,4 @@
-name: Chacon-Family Workflow
+name: Chacon-Family-Workflow
 
 on:
   push:
