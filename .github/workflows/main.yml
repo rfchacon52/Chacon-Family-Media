@@ -28,7 +28,7 @@ jobs:
     # Uncomment if main.tf is in a subdirectory instead of the repo root
     # defaults:
     #   run:
-    #     working-directory: ./terraform
+    #   working-directory: ./terraform
 
     steps:
       - name: Checkout repository
