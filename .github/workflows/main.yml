@@ -1,28 +1,42 @@
 name: Chacon-Family-Workflow
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
-
-permissions:
-  id-token: write # Required for AWS OIDC authentication
-  contents: read
-
+    inputs:
+      action:
+        description: 'Terraform lifecycle action'
+        type: choice
+        required: true
+        default: plan
+        options:
+          - plan
+          - apply
+          - destroy
+      working_directory:
+        description: 'Path to Terraform EKS directory'
+        type: string
+        required: true
+        default: '.'
+      confirm_destroy:
+        description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
+        type: string
+        required: false
+        default: ''
 env:
-  AWS_REGION: us-east-1
   # Must be globally unique across all AWS accounts
+  AWS_REGION: us-east-1
   TF_STATE_BUCKET: chacon-family-tfstate-unique-id
   TF_STATE_KEY: chacon-family/terraform.tfstate
   TF_LOCK_TABLE: chacon-family-terraform-locks
 
+# Prevent concurrent runs from colliding on Terraform state
+concurrency:
+  group: eks-terraform-${{ inputs.aws_region }}
+  cancel-in-progress: false
+
 jobs:
   terraform:
-    name: Terraform 
+    name: Terraform ${{ inputs.action }}
     runs-on: ubuntu-latest
 
     # Uncomment if main.tf is in a subdirectory instead of the repo root
@@ -31,8 +45,45 @@ jobs:
     #   working-directory: ./terraform
 
     steps:
+
+      - name: Safety check for destroy
+        if: ${{ inputs.action == 'destroy' && inputs.confirm_destroy != 'DESTROY' }}
+        run: |
+          echo "::error::Destroy aborted. You must type DESTROY in confirm_destroy."
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v7
+
+        # --- Static Linting (TFLint) ---
+      - name: Setup TFLint
+        if: ${{ inputs.action != 'destroy' }}
+        uses: terraform-linters/setup-tflint@v6
+        with:
+          cache: true
+          tflint_config_path: "${{ inputs.working_directory }}/.tflint.hcl"
+
+      - name: Init TFLint plugins
+        if: ${{ inputs.action != 'destroy' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: tflint --init
+
+      - name: Run TFLint
+        if: ${{ inputs.action != 'destroy' }}
+        run: tflint --format compact
+
+      # --- IaC Misconfiguration Scan (Trivy) ---
+      - name: Run Trivy config scan
+        if: ${{ inputs.action != 'destroy' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'config'
+          scan-ref: ${{ inputs.working_directory }}
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1'
+          hide-progress: true
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -40,6 +91,7 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
+          mask-aws-account-id: true
 
       - name: Verify AWS authentication
         run: aws sts get-caller-identity
@@ -104,12 +156,20 @@ jobs:
             -backend-config="dynamodb_table=${TF_LOCK_TABLE}" \
             -backend-config="encrypt=true"
 
-   #   - name: Terraform Validate
-   #     run: terraform validate
+      - name: Terraform Validate
+        run: terraform validate
+      
+      - name: Terraform Plan
+        if: ${{ inputs.action == 'plan' }}
+        run: terraform plan -input=false -no-color
 
-     # - name: Terraform Plan
-     #   run: terraform plan -no-color
+      - name: Terraform Apply
+        if: ${{ inputs.action == 'apply' }}
+        run: |
+          terraform plan -input=false -out=tfplan
+          terraform apply -input=false -auto-approve tfplan
 
-     # - name: Terraform Apply
-     #   if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-     #   run: terraform apply -auto-approve
+      - name: Terraform Destroy
+        if: ${{ inputs.action == 'destroy' }}
+        run: terraform destroy -input=false -auto-approve
+    
