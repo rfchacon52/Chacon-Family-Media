@@ -1,4 +1,0 @@
-aws efs describe-mount-targets \
-  --file-system-id fs-02764b58bcf67418e \
-  --query "MountTargets[*].[MountTargetId,SubnetId,LifeCycleState,IpAddress]" \
-  --output table
