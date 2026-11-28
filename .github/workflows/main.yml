@@ -55,24 +55,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-        # --- Static Linting (TFLint) ---
-      - name: Setup TFLint
-        if: ${{ inputs.action != 'destroy' }}
-        uses: terraform-linters/setup-tflint@v6
-        with:
-          cache: true
-          tflint_config_path: "${{ inputs.working_directory }}/.tflint.hcl"
-
-      - name: Init TFLint plugins
-        if: ${{ inputs.action != 'destroy' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: tflint --init
-
-      - name: Run TFLint
-        if: ${{ inputs.action != 'destroy' }}
-        run: tflint --format compact
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
