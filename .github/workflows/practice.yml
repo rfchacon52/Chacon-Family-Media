@@ -138,13 +138,6 @@ jobs:
         run: |
           ls -ltra
 
-      - name: Echo S3 state file and contents
-        run: |
-          STATE_URI="s3://${TF_STATE_BUCKET}/${TF_STATE_KEY}"
-          echo "State file: ${STATE_URI}"
-          aws s3 ls "${STATE_URI}"
-          aws s3 cp "${STATE_URI}" - | jq .
-
       - name: Terraform Destroy
         if: ${{ inputs.action == 'destroy' }}
         run: terraform destroy -input=false -auto-approve
