@@ -102,7 +102,7 @@ flowchart TB
 
 | File | Responsibility | Key Resources |
 | :--- | :--- | :--- |
-| **`versions.tf`** | Pins Terraform (`>= 1.10.0`) and providers (`aws`, `helm`, `kubernetes`, `random`, `tls`), declares `backend "s3" {}` for dynamic CI `-backend-config` flags, and uses `aws eks get-token` exec auth to avoid 15-minute token timeouts. | `terraform`, `provider "aws"`, `provider "kubernetes"`, `provider "helm"` |
+| **`versions.tf`** | Pins Terraform (`>= 1.17.0`) and providers (`aws`, `helm`, `kubernetes`, `random`, `tls`), declares `backend "s3" {}` for dynamic CI `-backend-config` flags, and uses `aws eks get-token` exec auth to avoid 15-minute token timeouts. | `terraform`, `provider "aws"`, `provider "kubernetes"`, `provider "helm"` |
 | **`variables.tf`** | Defines configurable inputs (`aws_region`, `cluster_name`, `node_instance_types`, `mysql_database`, `mysql_user`, `enable_https`, `route53_zone_name`, `domain_name`), fetches available AZs, and sets VPC/subnet CIDRs. | `variable.*`, `data.aws_availability_zones.available`, `locals` |
 | **`vpc.tf`** | Creates multi-AZ networking: public subnets (`10.0.1.0/24`, `10.0.2.0/24`) for the NLB and single NAT Gateway, private subnets (`10.0.11.0/24`, `10.0.12.0/24`) for EKS ENIs, Spot nodes, and EFS mount targets, standalone `aws_route` rules, and a free S3 Gateway Endpoint. | `aws_vpc`, `aws_internet_gateway`, `aws_subnet`, `aws_nat_gateway`, `aws_route_table`, `aws_vpc_endpoint.s3` |
 | **`s3.tf`** | Provisions a uniquely named gallery bucket with Public Access Block, `BucketOwnerEnforced` ownership, versioning, and AES-256 encryption. | `random_id.suffix`, `aws_s3_bucket.photos`, `aws_s3_bucket_*` |
