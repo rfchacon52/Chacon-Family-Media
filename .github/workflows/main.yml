@@ -16,7 +16,7 @@ on:
         description: 'Path to Terraform EKS directory'
         type: string
         required: true
-        default: './terraform-tmp'
+        default: '.'
       confirm_destroy:
         description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
         type: string
@@ -28,6 +28,7 @@ env:
   TF_STATE_BUCKET: chacon-family-tfstate-unique-id
   TF_STATE_KEY: chacon-family/terraform.tfstate
   TF_LOCK_TABLE: chacon-family-terraform-locks
+  
 
 # Prevent concurrent runs from colliding on Terraform state
 concurrency:
