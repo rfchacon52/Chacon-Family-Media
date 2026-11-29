@@ -40,8 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     # Uncomment if main.tf is in a subdirectory instead of the repo root
     defaults:
-       run:
-       working-directory: ./terraform-tmp
+      run:
+        working-directory: ./terraform-tmp
 
     steps:
 
