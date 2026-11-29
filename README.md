@@ -182,7 +182,24 @@ Run **Actions** -> **Chacon-Family-Workflow** -> **Run workflow** with:
 
 Because Terraform owns the Helm release, Kubernetes PVCs (`reclaim_policy = "Delete"`), EFS mount targets, and EKS cluster, `terraform destroy` tears down resources in reverse dependency order cleanly.
 
-### 4. Enabling kubectl after cluster is created 
+### 4.Outputs
+Outputs:
+cluster_endpoint = "https://3EC9B09E0E45DF97AFD4FBF45B980373.gr7.us-east-1.eks.amazonaws.com"
+cluster_name = "chacon-cluster"
+efs_file_system_id = "fs-0b89e7655a8945971"
+mysql_database = "piwigo"
+mysql_password = <sensitive>
+mysql_root_password = <sensitive>
+mysql_service_host = "piwigo-mysql"
+mysql_user = "piwigo"
+nat_gateway_public_ip = "54.158.110.221"
+nlb_hostname = "ac0b6bbcfe51a45f6a5b35bc650d2285-240672c007df4672.elb.us-east-1.amazonaws.com"
+piwigo_irsa_role_arn = "arn:aws:iam::***:role/chacon-cluster-piwigo-s3-role"
+piwigo_url = "http://ac0b6bbcfe51a45f6a5b35bc650d2285-240672c007df4672.elb.us-east-1.amazonaws.com"
+s3_bucket_name = "chacon-gallery-photos-ad65f180"
+
+
+### 5. Enabling kubectl after cluster is created 
 Verify your active AWS CLI identity and cluster status
 Run the commands below (replace us-east-1 if you deployed chacon-cluster 
 
@@ -201,3 +218,13 @@ aws eks update-kubeconfig \
   --region us-east-1 \
   --name chacon-cluster \
   --alias chacon-cluster
+
+Verification: The output displays Added new context chacon-cluster to /Users/rchacon/.kube/config (or Updated context... if it already existed).
+
+Confirm chacon-cluster is the active context
+  kubectl config current-context
+Verification: The command returns chacon-cluster.
+
+Test it: 
+kubectl get nodes
+kubectl get namespaces
