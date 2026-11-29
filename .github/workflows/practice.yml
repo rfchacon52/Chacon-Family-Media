@@ -35,14 +35,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  terraform:
+  terraform1:
     name: Terraform ${{ inputs.action }}
     runs-on: ubuntu-latest
-
     # Uncomment if main.tf is in a subdirectory instead of the repo root
-    # defaults:
-    #   run:
-    #   working-directory: ./terraform
+    defaults:
+       run:
+       working-directory: ./terraform-tmp
 
     steps:
 
