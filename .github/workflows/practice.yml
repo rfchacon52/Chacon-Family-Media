@@ -137,6 +137,10 @@ jobs:
         run: |
           terraform plan -input=false -out=tfplan
           terraform apply -input=false -auto-approve tfplan
+      
+      -name: Run ls -ltra
+       run: |
+         ls -ltra
 
       - name: Terraform Destroy
         if: ${{ inputs.action == 'destroy' }}
