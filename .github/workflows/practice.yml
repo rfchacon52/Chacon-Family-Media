@@ -144,5 +144,6 @@ jobs:
 
       - name: Terraform Destroy
         if: ${{ inputs.action == 'destroy' }}
+        working-directory: practice
         run: terraform destroy -input=false -auto-approve
     
