@@ -16,7 +16,7 @@ on:
         description: 'Path to Terraform EKS directory'
         type: string
         required: true
-        default: 'practice'
+        default: '.'
       confirm_destroy:
         description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
         type: string
@@ -41,7 +41,7 @@ jobs:
     # Uncomment if main.tf is in a subdirectory instead of the repo root
     defaults:
       run:
-        working-directory: ./practice
+        working-directory: .
 
     steps:
 
