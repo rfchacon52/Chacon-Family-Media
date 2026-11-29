@@ -1,4 +1,4 @@
-name: Practice-Workflow
+name: Chacon-Family-Workflow
 
 on:
   workflow_dispatch:
@@ -25,9 +25,9 @@ on:
 env:
   # Must be globally unique across all AWS accounts
   AWS_REGION: us-east-1
-  TF_STATE_BUCKET: practice-tfstate-unique-id
-  TF_STATE_KEY: pratice/terraform.tfstate
-  TF_LOCK_TABLE: practice-terraform-locks
+  TF_STATE_BUCKET: chacon-family-tfstate-unique-id
+  TF_STATE_KEY: chacon-family/terraform.tfstate
+  TF_LOCK_TABLE: chacon-family-terraform-locks
 
 # Prevent concurrent runs from colliding on Terraform state
 concurrency:
@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  terraform1:
+  terraform:
     name: Terraform ${{ inputs.action }}
     runs-on: ubuntu-latest
     
@@ -134,10 +134,6 @@ jobs:
           terraform plan -input=false -out=tfplan
           terraform apply -input=false -auto-approve tfplan
       
-      - name: Run ls
-        run: |
-          ls -ltra
-
       - name: Terraform Destroy
         if: ${{ inputs.action == 'destroy' }}
         run: terraform destroy -input=false -auto-approve
