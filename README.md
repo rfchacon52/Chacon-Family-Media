@@ -6,8 +6,6 @@
 
 ## Architecture & Network Diagram
 
-> **Optional static diagram:** Save the generated architecture image to `docs/network-diagram.png` to display it above the live Mermaid diagram.
->
 > `![Chacon Family AWS Network Diagram](docs/network-diagram.png)`
 
 ```mermaid
