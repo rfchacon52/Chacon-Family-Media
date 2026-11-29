@@ -1,4 +1,4 @@
-ame: Practice-Workflow
+name: Practice-Workflow
 
 on:
   workflow_dispatch:
