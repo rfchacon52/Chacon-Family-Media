@@ -96,8 +96,6 @@ flowchart TB
 └── README.md
 ```
 
-> **Cleanup note:** Legacy monolithic/manual files (`main.tf`, `mysql.yaml`, `piwigo-deployment.yaml`, `mysql-13.0.4.tgz`) are fully superseded by the `.tf` files above and should be removed from the repo to avoid conflicts or hardcoded credentials in Git.
-
 ---
 
 ## Terraform File Breakdown (`.tf`)
@@ -183,3 +181,23 @@ Run **Actions** -> **Chacon-Family-Workflow** -> **Run workflow** with:
 * `confirm_destroy`: `DESTROY`
 
 Because Terraform owns the Helm release, Kubernetes PVCs (`reclaim_policy = "Delete"`), EFS mount targets, and EKS cluster, `terraform destroy` tears down resources in reverse dependency order cleanly.
+
+### 4. Enabling kubectl after cluster is created 
+Verify your active AWS CLI identity and cluster status
+Run the commands below (replace us-east-1 if you deployed chacon-cluster 
+
+aws sts get-caller-identity
+aws eks describe-cluster \
+  --name chacon-cluster \
+  --region us-east-1 \
+  --query "cluster.{status:status,endpoint:endpoint,publicAccess:resourcesVpcConfig.endpointPublicAccess}"
+
+Verification: The first command prints the AWS account and IAM principal you intend to use; the second returns "status": "ACTIVE".
+
+Add chacon-cluster to ~/.kube/config
+Run update-kubeconfig to write the cluster endpoint, certificate authority, and aws eks get-token exec authenticator into your kubeconfig (adding --alias chacon-cluster keeps the context name short):
+
+aws eks update-kubeconfig \
+  --region us-east-1 \
+  --name chacon-cluster \
+  --alias chacon-cluster
