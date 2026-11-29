@@ -250,8 +250,9 @@ piwigo          piwigo-app-bdcc76768-hsb2w                  1/1     Running   0 
 
 ```
 ### 6. Install K9s for troubleshooting and view configs
+```text
    export TERM=xterm-256color
    export KUBE_EDITOR=vim
-     brew install derailed/k9s/k9s
-
+   brew install derailed/k9s/k9s
+```
 
