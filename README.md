@@ -181,7 +181,7 @@ Run **Actions** -> **Chacon-Family-Workflow** -> **Run workflow** with:
 
 Because Terraform owns the Helm release, Kubernetes PVCs (`reclaim_policy = "Delete"`), EFS mount targets, and EKS cluster, `terraform destroy` tears down resources in reverse dependency order cleanly.
 
-### 4.Outputs
+### 4. Outputs
 ```text
 Outputs:
 cluster_endpoint = "https://3EC9B09E0E45DF97AFD4FBF45B980373.gr7.us-east-1.eks.amazonaws.com"
@@ -249,7 +249,9 @@ piwigo          piwigo-app-bdcc76768-b76wn                  1/1     Running   0 
 piwigo          piwigo-app-bdcc76768-hsb2w                  1/1     Running   0          42m
 
 ```
+### 6. Install K9s for troubleshooting and view configs
+   export TERM=xterm-256color
+   export KUBE_EDITOR=vim
+     brew install derailed/k9s/k9s
 
 
-
-kubectl get namespaces
