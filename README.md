@@ -134,8 +134,7 @@ terraform providers lock \
 ## Prerequisites
 
 * **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (or OIDC role) with permissions for `ec2`, `eks`, `iam`, `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
-* **Workflow Fix Check:** Confirm `.github/workflows/main.yml` closes the quotes on `-backend-config="use_lockfile=true" \` in the **Terraform Init** step.
-
+* **Github actions `.github/workflows/main.yml` 
 ---
 
 ## Deployment & Teardown Runbook
