@@ -41,7 +41,7 @@ jobs:
     # Uncomment if main.tf is in a subdirectory instead of the repo root
     defaults:
       run:
-        working-directory: practice
+        working-directory: ./practice
 
     steps:
 
@@ -66,7 +66,6 @@ jobs:
         run: aws sts get-caller-identity
 
       - name: Bootstrap S3 remote state bucket and DynamoDB lock table
-        working-directory: practice
         run: |
           # Create S3 bucket if it does not exist
           if ! aws s3api head-bucket --bucket "$TF_STATE_BUCKET" 2>/dev/null; then
@@ -118,7 +117,6 @@ jobs:
         uses: hashicorp/setup-terraform@v4
 
       - name: Terraform Init (S3 Backend + DynamoDB Locking)
-        working-directory: practice
         run: |
           terraform init \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
@@ -128,23 +126,19 @@ jobs:
             -backend-config="encrypt=true"
 
       - name: Terraform Validate
-        working-directory: practice
         run: terraform validate
       
       - name: Terraform Plan
         if: ${{ inputs.action == 'plan' }}
-        working-directory: practice
         run: terraform plan -input=false -no-color
 
       - name: Terraform Apply
         if: ${{ inputs.action == 'apply' }}
-        working-directory: practice
         run: |
           terraform plan -input=false -out=tfplan
           terraform apply -input=false -auto-approve tfplan
 
       - name: Terraform Destroy
         if: ${{ inputs.action == 'destroy' }}
-        working-directory: practice
         run: terraform destroy -input=false -auto-approve
     
