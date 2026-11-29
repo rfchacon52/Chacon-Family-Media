@@ -210,7 +210,7 @@ piwigo_url = "http://ac0b6bbcfe51a45f6a5b35bc650d2285-240672c007df4672.elb.us-ea
 s3_bucket_name = "chacon-gallery-photos-ad65f180"
 
 
-### 5. Enabling kubectl after cluster is created 
+### 5. Final steps update-kubeconfig and and check that pods are running
 Verify your active AWS CLI identity and cluster status
 Run the commands below (replace us-east-1 if you deployed chacon-cluster 
 
@@ -232,10 +232,35 @@ aws eks update-kubeconfig \
 
 Verification: The output displays Added new context chacon-cluster to /Users/rchacon/.kube/config (or Updated context... if it already existed).
 
-Confirm chacon-cluster is the active context
+ **Confirm** chacon-cluster is the active context
   kubectl config current-context
 Verification: The command returns chacon-cluster.
 
-Test it: 
-kubectl get nodes
+**Verify Pods are running** 
+kubectl get pods -A
+```text
+NAMESPACE       NAME                                        READY   STATUS    RESTARTS   AGE
+ingress-nginx   ingress-nginx-controller-56b4f49c8b-5np9r   1/1     Running   0          43m
+kube-system     aws-node-pnght                              2/2     Running   0          44m
+kube-system     aws-node-v9859                              2/2     Running   0          44m
+kube-system     coredns-5cc864d5d8-h68j4                    1/1     Running   0          47m
+kube-system     coredns-5cc864d5d8-qfpg9                    1/1     Running   0          47m
+kube-system     ebs-csi-controller-665864484f-nnjzr         6/6     Running   0          43m
+kube-system     ebs-csi-controller-665864484f-r6drv         6/6     Running   0          43m
+kube-system     ebs-csi-node-gskmh                          3/3     Running   0          43m
+kube-system     ebs-csi-node-jv6sw                          3/3     Running   0          43m
+kube-system     efs-csi-controller-5c954555f5-bx8l4         3/3     Running   0          43m
+kube-system     efs-csi-controller-5c954555f5-vqplv         3/3     Running   0          43m
+kube-system     efs-csi-node-6qmx6                          3/3     Running   0          43m
+kube-system     efs-csi-node-wn2x6                          3/3     Running   0          43m
+kube-system     kube-proxy-5qj69                            1/1     Running   0          44m
+kube-system     kube-proxy-zfqxn                            1/1     Running   0          44m
+piwigo          mysql-548ff44dd8-vxvr6                      1/1     Running   0          43m
+piwigo          piwigo-app-bdcc76768-b76wn                  1/1     Running   0          42m
+piwigo          piwigo-app-bdcc76768-hsb2w                  1/1     Running   0          42m
+
+```
+
+
+
 kubectl get namespaces
