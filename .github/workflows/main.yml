@@ -1,4 +1,4 @@
-name: Chacon-Family-Workflow
+name: Chacon-Family-Workflow1
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
         description: 'Path to Terraform EKS directory'
         type: string
         required: true
-        default: '.'
+        default: './terraform-tmp'
       confirm_destroy:
         description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
         type: string
