@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 resource "aws_autoscaling_group_tag" "cluster_autoscaler_enabled" {
-  autoscaling_group_name = aws_eks_node_group.spot_nodes.resources[0].autoscaling_groups[0].name
+  autoscaling_group_name = module.eks.eks_managed_node_groups["spot_workers"].node_group_autoscaling_group_names[0]
 
   tag {
     key                 = "k8s.io/cluster-autoscaler/enabled"
@@ -13,7 +13,7 @@ resource "aws_autoscaling_group_tag" "cluster_autoscaler_enabled" {
 }
 
 resource "aws_autoscaling_group_tag" "cluster_autoscaler_cluster" {
-  autoscaling_group_name = aws_eks_node_group.spot_nodes.resources[0].autoscaling_groups[0].name
+  autoscaling_group_name = module.eks.eks_managed_node_groups["spot_workers"].node_group_autoscaling_group_names[0]
 
   tag {
     key                 = "k8s.io/cluster-autoscaler/${var.cluster_name}"
@@ -31,12 +31,12 @@ resource "aws_iam_role" "cluster_autoscaler" {
       Effect = "Allow"
       Action = "sts:AssumeRoleWithWebIdentity"
       Principal = {
-        Federated = aws_iam_openid_connect_provider.eks.arn
+        Federated = module.eks.oidc_provider_arn
       }
       Condition = {
         StringEquals = {
-          "${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:sub" = "system:serviceaccount:kube-system:cluster-autoscaler"
-          "${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:aud" = "sts.amazonaws.com"
+          "${module.eks.oidc_provider}:sub" = "system:serviceaccount:kube-system:cluster-autoscaler"
+          "${module.eks.oidc_provider}:aud" = "sts.amazonaws.com"
         }
       }
     }]
@@ -67,7 +67,7 @@ resource "aws_iam_role_policy" "cluster_autoscaler" {
       {
         Effect   = "Allow"
         Action   = ["eks:DescribeNodegroup"]
-        Resource = aws_eks_node_group.spot_nodes.arn
+        Resource = module.eks.eks_managed_node_groups["spot_workers"].node_group_arn
       },
       {
         Effect = "Allow"
@@ -76,7 +76,7 @@ resource "aws_iam_role_policy" "cluster_autoscaler" {
           "autoscaling:TerminateInstanceInAutoScalingGroup",
         ]
         Resource = [
-          "arn:${data.aws_partition.current.partition}:autoscaling:${var.aws_region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${aws_eks_node_group.spot_nodes.resources[0].autoscaling_groups[0].name}"
+          "arn:${data.aws_partition.current.partition}:autoscaling:${var.aws_region}:${data.aws_caller_identity.current.account_id}:autoScalingGroup:*:autoScalingGroupName/${module.eks.eks_managed_node_groups["spot_workers"].node_group_autoscaling_group_names[0]}"
         ]
       },
     ]
@@ -114,7 +114,7 @@ resource "helm_release" "cluster_autoscaler" {
 
   set {
     name  = "image.tag"
-    value = "v${aws_eks_cluster.chacon_cluster.version}.0"
+    value = "v${module.eks.cluster_version}.0"
   }
 
   set {

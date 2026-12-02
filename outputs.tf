@@ -5,17 +5,17 @@ output "s3_bucket_name" {
 
 output "cluster_name" {
   description = "EKS cluster name"
-  value       = aws_eks_cluster.chacon_cluster.name
+  value       = module.eks.cluster_name
 }
 
 output "cluster_endpoint" {
   description = "EKS API server endpoint"
-  value       = aws_eks_cluster.chacon_cluster.endpoint
+  value       = module.eks.cluster_endpoint
 }
 
 output "nat_gateway_public_ip" {
   description = "Static outbound IP of the NAT Gateway"
-  value       = aws_eip.nat.public_ip
+  value       = module.vpc.nat_public_ips[0]
 }
 
 output "efs_file_system_id" {

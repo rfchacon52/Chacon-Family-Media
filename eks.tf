@@ -1,124 +1,135 @@
-# EKS Control Plane IAM Role
-resource "aws_iam_role" "cluster_role" {
-  name = "${var.cluster_name}-role"
+module "eks" {
+  source  = "terraform-aws-modules/eks/aws"
+  version = "21.30.2"
 
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action    = "sts:AssumeRole"
-      Effect    = "Allow"
-      Principal = { Service = "eks.amazonaws.com" }
-    }]
-  })
-}
+  name               = var.cluster_name
+  kubernetes_version = null
 
-resource "aws_iam_role_policy_attachment" "cluster_AmazonEKSClusterPolicy" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-  role       = aws_iam_role.cluster_role.name
-}
+  vpc_id     = module.vpc.vpc_id
+  subnet_ids = module.vpc.private_subnets
 
-# Worker Node IAM Role
-resource "aws_iam_role" "node_role" {
-  name = "${var.cluster_name}-node-role"
+  endpoint_private_access      = true
+  endpoint_public_access       = true
+  endpoint_public_access_cidrs = var.public_access_cidrs
+  enabled_log_types            = ["api", "audit", "authenticator"]
+  authentication_mode          = "API_AND_CONFIG_MAP"
 
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action    = "sts:AssumeRole"
-      Effect    = "Allow"
-      Principal = { Service = "ec2.amazonaws.com" }
-    }]
-  })
-}
+  enable_cluster_creator_admin_permissions = true
+  enable_irsa                              = true
 
-resource "aws_iam_role_policy_attachment" "node_worker" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
-  role       = aws_iam_role.node_role.name
-}
+  encryption_config = null
+  create_kms_key    = false
 
-resource "aws_iam_role_policy_attachment" "node_cni" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
-  role       = aws_iam_role.node_role.name
-}
+  create_security_group             = false
+  create_node_security_group        = false
+  create_primary_security_group_tags = false
 
-resource "aws_iam_role_policy_attachment" "node_registry" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
-  role       = aws_iam_role.node_role.name
-}
+  create_cloudwatch_log_group           = true
+  cloudwatch_log_group_retention_in_days = 7
 
-# Control Plane CloudWatch Logs (7-day retention)
-resource "aws_cloudwatch_log_group" "eks_cluster" {
-  name              = "/aws/eks/${var.cluster_name}/cluster"
-  retention_in_days = 7
-}
+  iam_role_name            = "${var.cluster_name}-role"
+  iam_role_use_name_prefix = false
 
-# Amazon EKS Cluster
-resource "aws_eks_cluster" "chacon_cluster" {
-  name                      = var.cluster_name
-  role_arn                  = aws_iam_role.cluster_role.arn
-  enabled_cluster_log_types = ["api", "audit", "authenticator"]
-
-  access_config {
-    authentication_mode                         = "API_AND_CONFIG_MAP"
-    bootstrap_cluster_creator_admin_permissions = true
+  addons = {
+    coredns = {
+      most_recent                  = true
+      resolve_conflicts_on_create  = "OVERWRITE"
+      resolve_conflicts_on_update  = "OVERWRITE"
+    }
+    kube-proxy = {
+      most_recent                  = true
+      resolve_conflicts_on_create  = "OVERWRITE"
+      resolve_conflicts_on_update  = "OVERWRITE"
+    }
+    vpc-cni = {
+      before_compute                = true
+      most_recent                  = true
+      resolve_conflicts_on_create  = "OVERWRITE"
+      resolve_conflicts_on_update  = "OVERWRITE"
+    }
   }
 
-  vpc_config {
-    subnet_ids              = aws_subnet.private[*].id
-    endpoint_private_access = true
-    endpoint_public_access  = true
-    public_access_cidrs     = var.public_access_cidrs
+  eks_managed_node_groups = {
+    spot_workers = {
+      name            = "spot-workers"
+      use_name_prefix = false
+
+      capacity_type  = "SPOT"
+      instance_types = var.node_instance_types
+      ami_type       = "AL2023_x86_64_STANDARD"
+
+      min_size     = 1
+      max_size     = 3
+      desired_size = 2
+      update_config = {
+        max_unavailable = 1
+      }
+
+      use_latest_ami_release_version = false
+      create_launch_template        = false
+      use_custom_launch_template    = false
+      create_security_group         = false
+
+      iam_role_name            = "${var.cluster_name}-node-role"
+      iam_role_use_name_prefix = false
+    }
   }
 
-  depends_on = [
-    aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy,
-    aws_cloudwatch_log_group.eks_cluster,
-  ]
+  depends_on = [module.vpc]
 }
 
-# Private Spot Node Group
-resource "aws_eks_node_group" "spot_nodes" {
-  cluster_name    = aws_eks_cluster.chacon_cluster.name
-  node_group_name = "spot-workers"
-  node_role_arn   = aws_iam_role.node_role.arn
-  subnet_ids      = aws_subnet.private[*].id
-
-  capacity_type  = "SPOT"
-  instance_types = var.node_instance_types
-
-  scaling_config {
-    desired_size = 2
-    max_size     = 3
-    min_size     = 1
-  }
-
-  update_config {
-    max_unavailable = 1
-  }
-
-  lifecycle {
-    ignore_changes = [scaling_config[0].desired_size]
-  }
-
-  depends_on = [
-    aws_iam_role_policy_attachment.node_worker,
-    aws_iam_role_policy_attachment.node_cni,
-    aws_iam_role_policy_attachment.node_registry,
-    aws_nat_gateway.nat,
-  ]
+# Keep existing EKS resources in state when switching ownership to the module.
+moved {
+  from = aws_eks_cluster.chacon_cluster
+  to   = module.eks.aws_eks_cluster.this[0]
 }
 
-# OIDC Provider & IRSA Role for Piwigo Pods -> S3 Photos Bucket
-data "tls_certificate" "eks" {
-  url = aws_eks_cluster.chacon_cluster.identity[0].oidc[0].issuer
+moved {
+  from = aws_iam_role.cluster_role
+  to   = module.eks.aws_iam_role.this[0]
 }
 
-resource "aws_iam_openid_connect_provider" "eks" {
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = [data.tls_certificate.eks.certificates[0].sha1_fingerprint]
-  url             = aws_eks_cluster.chacon_cluster.identity[0].oidc[0].issuer
+moved {
+  from = aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy
+  to   = module.eks.aws_iam_role_policy_attachment.this["AmazonEKSClusterPolicy"]
 }
 
+moved {
+  from = aws_cloudwatch_log_group.eks_cluster
+  to   = module.eks.aws_cloudwatch_log_group.this[0]
+}
+
+moved {
+  from = aws_eks_node_group.spot_nodes
+  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_eks_node_group.this[0]
+}
+
+moved {
+  from = aws_iam_role.node_role
+  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role.this[0]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.node_worker
+  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["AmazonEKSWorkerNodePolicy"]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.node_cni
+  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["AmazonEKS_CNI_Policy"]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.node_registry
+  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["AmazonEC2ContainerRegistryReadOnly"]
+}
+
+moved {
+  from = aws_iam_openid_connect_provider.eks
+  to   = module.eks.aws_iam_openid_connect_provider.oidc_provider[0]
+}
+
+# OIDC-backed IAM role for Piwigo pods to access the S3 photos bucket.
 resource "aws_iam_role" "piwigo_s3_role" {
   name = "${var.cluster_name}-piwigo-s3-role"
 
@@ -128,12 +139,12 @@ resource "aws_iam_role" "piwigo_s3_role" {
       Effect = "Allow"
       Action = "sts:AssumeRoleWithWebIdentity"
       Principal = {
-        Federated = aws_iam_openid_connect_provider.eks.arn
+        Federated = module.eks.oidc_provider_arn
       }
       Condition = {
         StringEquals = {
-          "${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:sub" = "system:serviceaccount:piwigo:piwigo-sa"
-          "${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:aud" = "sts.amazonaws.com"
+          "${module.eks.oidc_provider}:sub" = "system:serviceaccount:piwigo:piwigo-sa"
+          "${module.eks.oidc_provider}:aud" = "sts.amazonaws.com"
         }
       }
     }]

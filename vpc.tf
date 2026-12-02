@@ -1,120 +1,146 @@
-resource "aws_vpc" "eks_vpc" {
-  cidr_block           = local.vpc_cidr
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "6.9.0"
+
+  name = "${var.cluster_name}-vpc"
+  cidr = local.vpc_cidr
+  azs  = local.azs
+
+  public_subnets  = local.public_subnet_cidrs
+  private_subnets = local.private_subnet_cidrs
+
+  public_subnet_names     = ["${var.cluster_name}-public-a", "${var.cluster_name}-public-b"]
+  private_subnet_names    = ["${var.cluster_name}-private-a", "${var.cluster_name}-private-b"]
+  map_public_ip_on_launch = false
+
   enable_dns_hostnames = true
   enable_dns_support   = true
 
-  tags = {
-    Name = "${var.cluster_name}-vpc"
-  }
-}
+  enable_nat_gateway = true
+  single_nat_gateway = true
 
-resource "aws_internet_gateway" "igw" {
-  vpc_id = aws_vpc.eks_vpc.id
+  manage_default_network_acl    = false
+  manage_default_route_table    = false
+  manage_default_security_group = false
 
-  tags = {
+  igw_tags = {
     Name = "${var.cluster_name}-igw"
   }
-}
 
-# Public subnets (Internet-Facing NLB & NAT Gateway only)
-resource "aws_subnet" "public" {
-  count = 2
-
-  vpc_id                  = aws_vpc.eks_vpc.id
-  cidr_block              = local.public_subnet_cidrs[count.index]
-  availability_zone       = local.azs[count.index]
-  map_public_ip_on_launch = false
-
-  tags = {
-    Name                                        = "${var.cluster_name}-public-${count.index == 0 ? "a" : "b"}"
+  public_subnet_tags = {
     "kubernetes.io/role/elb"                    = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
-}
 
-# Private subnets (EKS control plane ENIs, Spot worker nodes, & EFS mount targets)
-resource "aws_subnet" "private" {
-  count = 2
-
-  vpc_id                  = aws_vpc.eks_vpc.id
-  cidr_block              = local.private_subnet_cidrs[count.index]
-  availability_zone       = local.azs[count.index]
-  map_public_ip_on_launch = false
-
-  tags = {
-    Name                                        = "${var.cluster_name}-private-${count.index == 0 ? "a" : "b"}"
+  private_subnet_tags = {
     "kubernetes.io/role/internal-elb"           = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
-}
 
-# Single NAT Gateway (cost-controlled for lab/dev)
-resource "aws_eip" "nat" {
-  domain = "vpc"
-
-  tags = {
+  nat_eip_tags = {
     Name = "${var.cluster_name}-nat-eip"
   }
-}
 
-resource "aws_nat_gateway" "nat" {
-  allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[0].id
-
-  tags = {
+  nat_gateway_tags = {
     Name = "${var.cluster_name}-nat-gw"
   }
 
-  depends_on = [aws_internet_gateway.igw]
-}
-
-# Route tables with standalone aws_route resources to prevent VPC endpoint drift
-resource "aws_route_table" "public_rt" {
-  vpc_id = aws_vpc.eks_vpc.id
-
-  tags = {
+  public_route_table_tags = {
     Name = "${var.cluster_name}-public-rt"
   }
-}
 
-resource "aws_route" "public_internet" {
-  route_table_id         = aws_route_table.public_rt.id
-  destination_cidr_block = "0.0.0.0/0"
-  gateway_id             = aws_internet_gateway.igw.id
-}
-
-resource "aws_route_table_association" "public" {
-  count          = 2
-  subnet_id      = aws_subnet.public[count.index].id
-  route_table_id = aws_route_table.public_rt.id
-}
-
-resource "aws_route_table" "private_rt" {
-  vpc_id = aws_vpc.eks_vpc.id
-
-  tags = {
+  private_route_table_tags = {
     Name = "${var.cluster_name}-private-rt"
   }
 }
 
-resource "aws_route" "private_nat" {
-  route_table_id         = aws_route_table.private_rt.id
-  destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.nat.id
+# Keep existing VPC resources in state when switching ownership to the module.
+moved {
+  from = aws_vpc.eks_vpc
+  to   = module.vpc.aws_vpc.this[0]
 }
 
-resource "aws_route_table_association" "private" {
-  count          = 2
-  subnet_id      = aws_subnet.private[count.index].id
-  route_table_id = aws_route_table.private_rt.id
+moved {
+  from = aws_internet_gateway.igw
+  to   = module.vpc.aws_internet_gateway.this[0]
+}
+
+moved {
+  from = aws_subnet.public[0]
+  to   = module.vpc.aws_subnet.public[0]
+}
+
+moved {
+  from = aws_subnet.public[1]
+  to   = module.vpc.aws_subnet.public[1]
+}
+
+moved {
+  from = aws_subnet.private[0]
+  to   = module.vpc.aws_subnet.private[0]
+}
+
+moved {
+  from = aws_subnet.private[1]
+  to   = module.vpc.aws_subnet.private[1]
+}
+
+moved {
+  from = aws_eip.nat
+  to   = module.vpc.aws_eip.nat[0]
+}
+
+moved {
+  from = aws_nat_gateway.nat
+  to   = module.vpc.aws_nat_gateway.this[0]
+}
+
+moved {
+  from = aws_route_table.public_rt
+  to   = module.vpc.aws_route_table.public[0]
+}
+
+moved {
+  from = aws_route.public_internet
+  to   = module.vpc.aws_route.public_internet_gateway[0]
+}
+
+moved {
+  from = aws_route_table_association.public[0]
+  to   = module.vpc.aws_route_table_association.public[0]
+}
+
+moved {
+  from = aws_route_table_association.public[1]
+  to   = module.vpc.aws_route_table_association.public[1]
+}
+
+moved {
+  from = aws_route_table.private_rt
+  to   = module.vpc.aws_route_table.private[0]
+}
+
+moved {
+  from = aws_route.private_nat
+  to   = module.vpc.aws_route.private_nat_gateway[0]
+}
+
+moved {
+  from = aws_route_table_association.private[0]
+  to   = module.vpc.aws_route_table_association.private[0]
+}
+
+moved {
+  from = aws_route_table_association.private[1]
+  to   = module.vpc.aws_route_table_association.private[1]
 }
 
 # S3 VPC Gateway Endpoint (free private routing for S3 & ECR image layers)
 resource "aws_vpc_endpoint" "s3" {
-  vpc_id            = aws_vpc.eks_vpc.id
+  vpc_id            = module.vpc.vpc_id
   service_name      = "com.amazonaws.${var.aws_region}.s3"
   vpc_endpoint_type = "Gateway"
-  route_table_ids   = [aws_route_table.private_rt.id]
+  route_table_ids   = module.vpc.private_route_table_ids
 
   tags = {
     Name = "${var.cluster_name}-s3-endpoint"

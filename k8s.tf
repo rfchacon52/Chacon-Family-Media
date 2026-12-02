@@ -52,7 +52,7 @@ resource "helm_release" "nginx_ingress" {
     }
   }
 
-  depends_on = [aws_eks_node_group.spot_nodes]
+  depends_on = [module.eks]
 }
 
 data "kubernetes_service_v1" "ingress_nginx" {
@@ -72,7 +72,7 @@ resource "kubernetes_namespace_v1" "piwigo" {
     name = "piwigo"
   }
 
-  depends_on = [aws_eks_node_group.spot_nodes]
+  depends_on = [module.eks]
 }
 
 resource "kubernetes_service_account_v1" "piwigo" {
