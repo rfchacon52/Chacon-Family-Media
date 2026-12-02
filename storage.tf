@@ -169,6 +169,8 @@ resource "kubernetes_storage_class_v1" "efs" {
 # ==============================================================================
 resource "kubernetes_persistent_volume_claim_v1" "mysql_data" {
   # Required for WaitForFirstConsumer so Terraform does not block before pod scheduling
+ 
+  ]
   wait_until_bound = false
 
   metadata {
@@ -190,6 +192,11 @@ resource "kubernetes_persistent_volume_claim_v1" "mysql_data" {
 
 resource "kubernetes_persistent_volume_claim_v1" "piwigo_efs" {
   wait_until_bound = false
+
+depends_on = [
+    aws_eks_node_group.main,
+    aws_eks_addon.efs_csi_driver
+  ]
 
   metadata {
     name      = "piwigo-efs-pvc"
