@@ -85,6 +85,7 @@ flowchart TB
 ├── .terraform.lock.hcl        # Pinned provider hashes (linux_amd64 + macOS)
 ├── versions.tf                # Terraform/provider versions, S3 backend, exec auth
 ├── backup.tf                  # Daily AWS Backup plan for the project's EFS and S3 resources
+├── autoscaler.tf              # EKS Cluster Autoscaler, IRSA permissions, and node-group discovery
 ├── Backup_restore.md          # Backup coverage, schedule, and restore procedures
 ├── variables.tf               # Input variables, AZ data source, CIDR locals
 ├── vpc.tf                     # VPC, public/private subnets, NAT GW, S3 Endpoint
@@ -109,6 +110,7 @@ flowchart TB
 | **`vpc.tf`** | Creates multi-AZ networking: public subnets (`10.0.1.0/24`, `10.0.2.0/24`) for the NLB and single NAT Gateway, private subnets (`10.0.11.0/24`, `10.0.12.0/24`) for EKS ENIs, Spot nodes, and EFS mount targets, standalone `aws_route` rules, and a free S3 Gateway Endpoint. | `aws_vpc`, `aws_internet_gateway`, `aws_subnet`, `aws_nat_gateway`, `aws_route_table`, `aws_vpc_endpoint.s3` |
 | **`s3.tf`** | Provisions a uniquely named gallery bucket with Public Access Block, `BucketOwnerEnforced` ownership, versioning, and AES-256 encryption. | `random_id.suffix`, `aws_s3_bucket.photos`, `aws_s3_bucket_*` |
 | **`backup.tf`** | Creates an AWS Backup vault, daily 05:00 UTC plan with 35-day retention, service role, and EFS/S3/MySQL EBS resource selections. | `aws_backup_vault`, `aws_backup_plan`, `aws_backup_selection`, `aws_iam_role.backup`, `aws_ec2_tag.mysql_ebs_backup` |
+| **`autoscaler.tf`** | Deploys the EKS Cluster Autoscaler with IRSA, narrowly scoped Auto Scaling permissions, and discovery tags on the managed Spot node group's Auto Scaling group. | `helm_release.cluster_autoscaler`, `aws_iam_role.cluster_autoscaler`, `aws_autoscaling_group_tag` |
 | **`eks.tf`** | Creates EKS control-plane/node IAM roles, 7-day CloudWatch control-plane logs (`api`, `audit`, `authenticator`), EKS cluster (`API_AND_CONFIG_MAP`), private Spot nodes (`t3a.medium`/`t3.medium`), and an OIDC provider + least-privilege IRSA role scoped to `piwigo:piwigo-sa`. | `aws_eks_cluster`, `aws_eks_node_group`, `aws_cloudwatch_log_group`, `aws_iam_openid_connect_provider`, `aws_iam_role.piwigo_s3_role` |
 | **`storage.tf`** | Installs managed `aws-ebs-csi-driver` and `aws-efs-csi-driver` EKS add-ons with IRSA roles, provisions an encrypted EFS filesystem with private-subnet mount targets (TCP 2049 from EKS SG), and creates `gp3-ebs`/`efs-sc` StorageClasses plus `data-piwigo-mysql-0` (10Gi RWO) and `piwigo-efs-pvc` (20Gi RWX). | `aws_eks_addon`, `aws_efs_file_system`, `aws_efs_mount_target`, `kubernetes_storage_class_v1`, `kubernetes_persistent_volume_claim_v1` |
 | **`mysql.tf`** | Generates 24-character `random_password` secrets (no plaintext passwords in Git), stores them in `mysql-secret`, deploys MySQL 8.4 (`Recreate` strategy for RWO EBS) with TCP probes, and exposes `piwigo-mysql` (`ClusterIP:3306`). | `random_password`, `kubernetes_secret_v1`, `kubernetes_deployment_v1.mysql`, `kubernetes_service_v1.mysql` |
@@ -117,6 +119,26 @@ flowchart TB
 | **`outputs.tf`** | Exposes operational details (`piwigo_url`, `nlb_hostname`, `cluster_name`, `nat_gateway_public_ip`, `efs_file_system_id`, `s3_bucket_name`, `mysql_service_host`) and sensitive MySQL credentials. | `output.*` |
 
 See [Backup_restore.md](./Backup_restore.md) for AWS Backup setup, coverage limitations, and EFS/S3 restore procedures.
+
+---
+
+## EKS Cluster Autoscaling
+
+`autoscaler.tf` installs the Kubernetes Cluster Autoscaler using the official Helm chart (`9.61.0`). Its image tag is derived from the EKS cluster's Kubernetes minor version so the autoscaler stays compatible with the control plane.
+
+- The autoscaler discovers only the `spot-workers` managed node group's Auto Scaling group using the `k8s.io/cluster-autoscaler/*` tags.
+- It scales nodes when pods cannot be scheduled and can scale down underutilized nodes when workloads can be safely moved. It does not change application replica counts; use an HPA separately if pod-level scaling is needed.
+- The group remains bounded by `min_size = 1` and `max_size = 3` in `eks.tf`. The autoscaler changes desired capacity; Terraform ignores desired-size drift so it will not undo autoscaler decisions.
+- It may drain nodes with reschedulable `kube-system` pods (for example, CoreDNS) so the small node group can scale down; DaemonSet workloads are recreated on remaining nodes after a node is removed.
+- The autoscaler runs in `kube-system` with IRSA. Read-only discovery permissions use `*`; capacity-changing permissions are restricted to this node group's Auto Scaling group.
+- Scaling capacity up can increase EC2/Spot costs. Actual Spot capacity is subject to AWS availability.
+
+After applying, verify the controller and inspect its logs:
+
+```bash
+kubectl get deployment cluster-autoscaler -n kube-system
+kubectl logs deployment/cluster-autoscaler -n kube-system --tail=100
+```
 
 ---
 
@@ -138,7 +160,7 @@ terraform providers lock \
 
 ## Prerequisites
 
-* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (or OIDC role) with permissions for `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
+* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (or OIDC role) with permissions for `autoscaling`, `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
 * **Github actions `.github/workflows/main.yml` 
 ---
 
