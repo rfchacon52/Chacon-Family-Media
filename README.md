@@ -80,17 +80,14 @@ flowchart TB
 │   └── main.yml               # Manual plan / apply / destroy CI/CD pipeline
 ├── docs/
 │   └── network-diagram.png    # Optional static architecture graphic
-├── scripts/
-│   └── update-lockfile.sh     # Refreshes cross-platform .terraform.lock.hcl
-├── .terraform.lock.hcl        # Pinned provider hashes (linux_amd64 + macOS)
 ├── versions.tf                # Terraform/provider versions, S3 backend, exec auth
 ├── backup.tf                  # Daily AWS Backup plan for the project's EFS and S3 resources
 ├── autoscaler.tf              # EKS Cluster Autoscaler, IRSA permissions, and node-group discovery
 ├── Backup_restore.md          # Backup coverage, schedule, and restore procedures
 ├── variables.tf               # Input variables, AZ data source, CIDR locals
-├── vpc.tf                     # VPC, public/private subnets, NAT GW, S3 Endpoint
+├── vpc.tf                     # terraform-aws-modules/vpc/aws + S3 Endpoint
 ├── s3.tf                      # Hardened private S3 gallery bucket
-├── eks.tf                     # EKS cluster, private Spot nodes, OIDC/IRSA
+├── eks.tf                     # terraform-aws-modules/eks/aws + Piwigo IRSA
 ├── storage.tf                 # EBS/EFS CSI add-ons, EFS filesystem, StorageClasses, PVCs
 ├── mysql.tf                   # Auto-generated DB secrets, MySQL 8.4 Deployment & Service
 ├── dns_tls.tf                 # Optional ACM TLS certificate & Route 53 CNAME
@@ -105,13 +102,13 @@ flowchart TB
 
 | File | Responsibility | Key Resources |
 | :--- | :--- | :--- |
-| **`versions.tf`** | Pins Terraform (`>= 1.17.0`) and providers (`aws`, `helm`, `kubernetes`, `random`, `tls`), declares `backend "s3" {}` for dynamic CI `-backend-config` flags, and uses `aws eks get-token` exec auth to avoid 15-minute token timeouts. | `terraform`, `provider "aws"`, `provider "kubernetes"`, `provider "helm"` |
-| **`variables.tf`** | Defines configurable inputs (`aws_region`, `cluster_name`, `node_instance_types`, `mysql_database`, `mysql_user`, `enable_https`, `route53_zone_name`, `domain_name`), fetches available AZs, and sets VPC/subnet CIDRs. | `variable.*`, `data.aws_availability_zones.available`, `locals` |
-| **`vpc.tf`** | Creates multi-AZ networking: public subnets (`10.0.1.0/24`, `10.0.2.0/24`) for the NLB and single NAT Gateway, private subnets (`10.0.11.0/24`, `10.0.12.0/24`) for EKS ENIs, Spot nodes, and EFS mount targets, standalone `aws_route` rules, and a free S3 Gateway Endpoint. | `aws_vpc`, `aws_internet_gateway`, `aws_subnet`, `aws_nat_gateway`, `aws_route_table`, `aws_vpc_endpoint.s3` |
-| **`s3.tf`** | Provisions a uniquely named gallery bucket with Public Access Block, `BucketOwnerEnforced` ownership, versioning, and AES-256 encryption. | `random_id.suffix`, `aws_s3_bucket.photos`, `aws_s3_bucket_*` |
+| **`versions.tf`** | Constrains Terraform (`~> 1.17.0`) and providers (`aws`, `helm`, `kubernetes`, `random`, `tls`), enables S3 state encryption, and uses `aws eks get-token` exec auth to avoid 15-minute token timeouts. CI configures S3 native state locking with `use_lockfile = true`. | `terraform`, `provider "aws"`, `provider "kubernetes"`, `provider "helm"` |
+| **`variables.tf`** | Defines configurable inputs, including required `public_access_cidrs` for the EKS public API, fetches available AZs, and sets VPC/subnet CIDRs. | `variable.*`, `data.aws_availability_zones.available`, `locals` |
+| **`vpc.tf`** | Configures `terraform-aws-modules/vpc/aws` for public and private subnets, a single NAT gateway, and an S3 Gateway Endpoint. | `module.vpc`, `aws_vpc_endpoint.s3` |
+| **`s3.tf`** | Provisions a uniquely named gallery bucket with Public Access Block, `BucketOwnerEnforced` ownership, versioning, AES-256 encryption, TLS-only access, and deletion protection (`force_destroy = false`). | `random_id.suffix`, `aws_s3_bucket.photos`, `aws_s3_bucket_*` |
 | **`backup.tf`** | Creates an AWS Backup vault, daily 05:00 UTC plan with 35-day retention, service role, and EFS/S3/MySQL EBS resource selections. | `aws_backup_vault`, `aws_backup_plan`, `aws_backup_selection`, `aws_iam_role.backup`, `aws_ec2_tag.mysql_ebs_backup` |
 | **`autoscaler.tf`** | Deploys the EKS Cluster Autoscaler with IRSA, narrowly scoped Auto Scaling permissions, and discovery tags on the managed Spot node group's Auto Scaling group. | `helm_release.cluster_autoscaler`, `aws_iam_role.cluster_autoscaler`, `aws_autoscaling_group_tag` |
-| **`eks.tf`** | Creates EKS control-plane/node IAM roles, 7-day CloudWatch control-plane logs (`api`, `audit`, `authenticator`), EKS cluster (`API_AND_CONFIG_MAP`), private Spot nodes (`t3a.medium`/`t3.medium`), and an OIDC provider + least-privilege IRSA role scoped to `piwigo:piwigo-sa`. | `aws_eks_cluster`, `aws_eks_node_group`, `aws_cloudwatch_log_group`, `aws_iam_openid_connect_provider`, `aws_iam_role.piwigo_s3_role` |
+| **`eks.tf`** | Configures `terraform-aws-modules/eks/aws` for the EKS cluster, 7-day control-plane logs, managed core add-ons, a private Spot node group, IRSA, and the Piwigo S3 role. | `module.eks`, `aws_iam_role.piwigo_s3_role` |
 | **`storage.tf`** | Installs managed `aws-ebs-csi-driver` and `aws-efs-csi-driver` EKS add-ons with IRSA roles, provisions an encrypted EFS filesystem with private-subnet mount targets (TCP 2049 from EKS SG), and creates `gp3-ebs`/`efs-sc` StorageClasses plus `data-piwigo-mysql-0` (10Gi RWO) and `piwigo-efs-pvc` (20Gi RWX). | `aws_eks_addon`, `aws_efs_file_system`, `aws_efs_mount_target`, `kubernetes_storage_class_v1`, `kubernetes_persistent_volume_claim_v1` |
 | **`mysql.tf`** | Generates 24-character `random_password` secrets (no plaintext passwords in Git), stores them in `mysql-secret`, deploys MySQL 8.4 (`Recreate` strategy for RWO EBS) with TCP probes, and exposes `piwigo-mysql` (`ClusterIP:3306`). | `random_password`, `kubernetes_secret_v1`, `kubernetes_deployment_v1.mysql`, `kubernetes_service_v1.mysql` |
 | **`dns_tls.tf`** | Optional HTTPS layer (`enable_https = true`). Requests an ACM cert, creates Route 53 DNS validation records, awaits issuance, and points `domain_name` (CNAME) to the Ingress-Nginx NLB. | `aws_acm_certificate`, `aws_route53_record`, `aws_acm_certificate_validation` |
@@ -142,26 +139,14 @@ kubectl logs deployment/cluster-autoscaler -n kube-system --tail=100
 
 ---
 
-## Helper Script (`scripts/update-lockfile.sh`)
-
-Because infrastructure, storage, MySQL, and Piwigo are all managed by Terraform, no manual deployment scripts are required. Keep this one script for refreshing provider hashes locally whenever you upgrade providers in `versions.tf`:
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-terraform providers lock \
-  -platform=linux_amd64 \
-  -platform=darwin_arm64 \
-  -platform=darwin_amd64
-```
+Run `terraform init` locally to generate `.terraform.lock.hcl`, then commit it to keep provider selections reproducible. Use `terraform init -upgrade` only when intentionally upgrading providers.
 
 ---
 
 ## Prerequisites
 
-* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (or OIDC role) with permissions for `autoscaling`, `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
-* **Github actions `.github/workflows/main.yml` 
+* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` with least-privilege permissions for `autoscaling`, `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
+* **GitHub Actions:** the workflow is `.github/workflows/main.yml`; provide `public_access_cidrs` as a JSON list when starting a run.
 ---
 
 ## Deployment & Teardown Runbook
@@ -171,7 +156,11 @@ terraform providers lock \
 1. Commit and push all `.tf` files, `.terraform.lock.hcl`, and `.github/workflows/main.yml` to `main`.
 2. Open **Actions** -> **Chacon-Family-Workflow** -> **Run workflow**.
 3. Run `action: plan` to review the execution plan, then run `action: apply`.
-4. *(Optional HTTPS)* Add a `terraform.tfvars` file (or pass `TF_VAR_*` env vars) before running `apply`:
+4. Before running `plan` or `apply`, provide the EKS API allow list as a JSON list of trusted public CIDRs in the `public_access_cidrs` workflow input (for example, your current public IP as a `/32`). The workflow intentionally has no open-to-the-world default. For local Terraform runs, set the same value in `terraform.tfvars`:
+   ```hcl
+   public_access_cidrs = ["203.0.113.10/32"] # replace with your public IP CIDR
+   ```
+5. *(Optional HTTPS)* Add the following to `terraform.tfvars` (or pass `TF_VAR_*` env vars) before running `apply`:
    ```hcl
    enable_https      = true
    route53_zone_name = "yourdomain.com"
@@ -207,6 +196,8 @@ Run **Actions** -> **Chacon-Family-Workflow** -> **Run workflow** with:
 * `confirm_destroy`: `DESTROY`
 
 Because Terraform owns the Helm release, Kubernetes PVCs (`reclaim_policy = "Delete"`), EFS mount targets, and EKS cluster, `terraform destroy` tears down resources in reverse dependency order cleanly.
+
+The S3 gallery bucket uses `force_destroy = false` to protect photos. Before destroying the stack, back up or intentionally delete all objects and object versions; otherwise Terraform will refuse to remove the non-empty bucket.
 
 ### 4. Outputs
 ```text

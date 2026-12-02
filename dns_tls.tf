@@ -3,6 +3,13 @@ data "aws_route53_zone" "main" {
 
   name         = var.route53_zone_name
   private_zone = false
+
+  lifecycle {
+    precondition {
+      condition     = var.domain_name != "" && var.route53_zone_name != ""
+      error_message = "domain_name and route53_zone_name must be set when enable_https is true."
+    }
+  }
 }
 
 resource "aws_acm_certificate" "piwigo" {
@@ -13,11 +20,6 @@ resource "aws_acm_certificate" "piwigo" {
 
   lifecycle {
     create_before_destroy = true
-
-    precondition {
-      condition     = var.domain_name != "" && var.route53_zone_name != ""
-      error_message = "domain_name and route53_zone_name must be set when enable_https is true."
-    }
   }
 
   tags = {

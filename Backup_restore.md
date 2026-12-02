@@ -18,6 +18,7 @@ The MySQL EBS backup is a crash-consistent volume snapshot, not an application-c
 - Recovery points are kept for **35 days** and then expire automatically.
 - EFS and S3 are selected explicitly in `backup.tf`. The MySQL EBS volume is selected by a dedicated tag that Terraform applies to the volume discovered from the bound PVC.
 - The S3 bucket's versioning is enabled in `s3.tf`.
+- The gallery bucket uses `force_destroy = false`; empty all object versions before destroying the bucket to avoid accidental photo loss.
 - Backups are stored in the `${var.cluster_name}-backup-vault` vault. No customer-managed KMS key is configured; AWS Backup uses its default vault encryption.
 - The vault is configured with `force_destroy = false`, so Terraform will not silently delete recovery points. A Terraform destroy can be blocked while recovery points remain.
 

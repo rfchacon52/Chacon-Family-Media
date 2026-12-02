@@ -1,7 +1,9 @@
 terraform {
   required_version = "~> 1.17.0"
 
-  backend "s3" {}
+  backend "s3" {
+    encrypt = true
+  }
 
   required_providers {
     aws = {
