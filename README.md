@@ -84,6 +84,8 @@ flowchart TB
 │   └── update-lockfile.sh     # Refreshes cross-platform .terraform.lock.hcl
 ├── .terraform.lock.hcl        # Pinned provider hashes (linux_amd64 + macOS)
 ├── versions.tf                # Terraform/provider versions, S3 backend, exec auth
+├── backup.tf                  # Daily AWS Backup plan for the project's EFS and S3 resources
+├── Backup_restore.md          # Backup coverage, schedule, and restore procedures
 ├── variables.tf               # Input variables, AZ data source, CIDR locals
 ├── vpc.tf                     # VPC, public/private subnets, NAT GW, S3 Endpoint
 ├── s3.tf                      # Hardened private S3 gallery bucket
@@ -106,12 +108,15 @@ flowchart TB
 | **`variables.tf`** | Defines configurable inputs (`aws_region`, `cluster_name`, `node_instance_types`, `mysql_database`, `mysql_user`, `enable_https`, `route53_zone_name`, `domain_name`), fetches available AZs, and sets VPC/subnet CIDRs. | `variable.*`, `data.aws_availability_zones.available`, `locals` |
 | **`vpc.tf`** | Creates multi-AZ networking: public subnets (`10.0.1.0/24`, `10.0.2.0/24`) for the NLB and single NAT Gateway, private subnets (`10.0.11.0/24`, `10.0.12.0/24`) for EKS ENIs, Spot nodes, and EFS mount targets, standalone `aws_route` rules, and a free S3 Gateway Endpoint. | `aws_vpc`, `aws_internet_gateway`, `aws_subnet`, `aws_nat_gateway`, `aws_route_table`, `aws_vpc_endpoint.s3` |
 | **`s3.tf`** | Provisions a uniquely named gallery bucket with Public Access Block, `BucketOwnerEnforced` ownership, versioning, and AES-256 encryption. | `random_id.suffix`, `aws_s3_bucket.photos`, `aws_s3_bucket_*` |
+| **`backup.tf`** | Creates an AWS Backup vault, daily 05:00 UTC plan with 35-day retention, service role, and explicit EFS/S3 resource selection. | `aws_backup_vault`, `aws_backup_plan`, `aws_backup_selection`, `aws_iam_role.backup` |
 | **`eks.tf`** | Creates EKS control-plane/node IAM roles, 7-day CloudWatch control-plane logs (`api`, `audit`, `authenticator`), EKS cluster (`API_AND_CONFIG_MAP`), private Spot nodes (`t3a.medium`/`t3.medium`), and an OIDC provider + least-privilege IRSA role scoped to `piwigo:piwigo-sa`. | `aws_eks_cluster`, `aws_eks_node_group`, `aws_cloudwatch_log_group`, `aws_iam_openid_connect_provider`, `aws_iam_role.piwigo_s3_role` |
 | **`storage.tf`** | Installs managed `aws-ebs-csi-driver` and `aws-efs-csi-driver` EKS add-ons with IRSA roles, provisions an encrypted EFS filesystem with private-subnet mount targets (TCP 2049 from EKS SG), and creates `gp3-ebs`/`efs-sc` StorageClasses plus `data-piwigo-mysql-0` (10Gi RWO) and `piwigo-efs-pvc` (20Gi RWX). | `aws_eks_addon`, `aws_efs_file_system`, `aws_efs_mount_target`, `kubernetes_storage_class_v1`, `kubernetes_persistent_volume_claim_v1` |
 | **`mysql.tf`** | Generates 24-character `random_password` secrets (no plaintext passwords in Git), stores them in `mysql-secret`, deploys MySQL 8.4 (`Recreate` strategy for RWO EBS) with TCP probes, and exposes `piwigo-mysql` (`ClusterIP:3306`). | `random_password`, `kubernetes_secret_v1`, `kubernetes_deployment_v1.mysql`, `kubernetes_service_v1.mysql` |
 | **`dns_tls.tf`** | Optional HTTPS layer (`enable_https = true`). Requests an ACM cert, creates Route 53 DNS validation records, awaits issuance, and points `domain_name` (CNAME) to the Ingress-Nginx NLB. | `aws_acm_certificate`, `aws_route53_record`, `aws_acm_certificate_validation` |
 | **`k8s.tf`** | Installs `ingress-nginx` via Helm (internet-facing cross-zone NLB with optional ACM TLS on 443), creates the `piwigo` namespace and IRSA-annotated `piwigo-sa`, deploys 2 AZ-spread Piwigo pods mounting EFS at `/config` and `/gallery`, and configures the ClusterIP Service and Ingress. | `helm_release.nginx_ingress`, `kubernetes_namespace_v1`, `kubernetes_service_account_v1`, `kubernetes_deployment_v1.piwigo`, `kubernetes_ingress_v1` |
 | **`outputs.tf`** | Exposes operational details (`piwigo_url`, `nlb_hostname`, `cluster_name`, `nat_gateway_public_ip`, `efs_file_system_id`, `s3_bucket_name`, `mysql_service_host`) and sensitive MySQL credentials. | `output.*` |
+
+See [Backup_restore.md](./Backup_restore.md) for AWS Backup setup, coverage limitations, and EFS/S3 restore procedures.
 
 ---
 
@@ -133,7 +138,7 @@ terraform providers lock \
 
 ## Prerequisites
 
-* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (or OIDC role) with permissions for `ec2`, `eks`, `iam`, `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
+* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (or OIDC role) with permissions for `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
 * **Github actions `.github/workflows/main.yml` 
 ---
 
