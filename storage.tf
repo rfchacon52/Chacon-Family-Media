@@ -170,7 +170,6 @@ resource "kubernetes_storage_class_v1" "efs" {
 resource "kubernetes_persistent_volume_claim_v1" "mysql_data" {
   # Required for WaitForFirstConsumer so Terraform does not block before pod scheduling
  
-  ]
   wait_until_bound = false
 
   metadata {
