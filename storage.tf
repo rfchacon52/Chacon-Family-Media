@@ -193,7 +193,7 @@ resource "kubernetes_persistent_volume_claim_v1" "piwigo_efs" {
   wait_until_bound = false
 
 depends_on = [
-    aws_eks_node_group.main,
+    aws_eks_node_group.spot_nodes,
     aws_eks_addon.efs_csi_driver
   ]
 
