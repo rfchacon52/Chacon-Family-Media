@@ -75,3 +75,45 @@ resource "aws_backup_selection" "daily" {
     aws_s3_bucket_versioning.photos,
   ]
 }
+
+data "kubernetes_persistent_volume_claim_v1" "mysql_data" {
+  metadata {
+    name      = kubernetes_persistent_volume_claim_v1.mysql_data.metadata[0].name
+    namespace = kubernetes_persistent_volume_claim_v1.mysql_data.metadata[0].namespace
+  }
+
+  depends_on = [kubernetes_deployment_v1.mysql]
+}
+
+data "kubernetes_persistent_volume_v1" "mysql_data" {
+  metadata {
+    name = data.kubernetes_persistent_volume_claim_v1.mysql_data.spec[0].volume_name
+  }
+}
+
+resource "aws_ec2_tag" "mysql_ebs_backup" {
+  resource_id = data.kubernetes_persistent_volume_v1.mysql_data.spec[0].persistent_volume_source[0].csi[0].volume_handle
+  key        = "BackupPlan"
+  value      = "chacon-family-daily"
+}
+
+resource "aws_backup_selection" "mysql_ebs" {
+  name         = "${var.cluster_name}-mysql-ebs-backup-selection"
+  plan_id      = aws_backup_plan.daily.id
+  iam_role_arn = aws_iam_role.backup.arn
+
+  resources = ["arn:aws:ec2:*:*:volume/*"]
+
+  condition {
+    string_equals {
+      key   = "aws:ResourceTag/BackupPlan"
+      value = "chacon-family-daily"
+    }
+  }
+
+  depends_on = [
+    aws_ec2_tag.mysql_ebs_backup,
+    aws_iam_role_policy_attachment.backup,
+    aws_iam_role_policy_attachment.restore,
+  ]
+}
