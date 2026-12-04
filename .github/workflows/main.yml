@@ -17,11 +17,17 @@ on:
         type: string
         required: true
         default: '.'
+      public_access_cidrs:
+        description: 'Optional JSON array override of EKS public access CIDRs (defaults to PUBLIC_ACCESS_CIDRS secret)'
+        type: string
+        required: false
+        default: ''
       confirm_destroy:
         description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
         type: string
         required: false
         default: ''
+
 env:
   # Must be globally unique across all AWS accounts
   AWS_REGION: us-east-1
@@ -37,9 +43,8 @@ jobs:
   terraform:
     name: Terraform ${{ inputs.action }}
     runs-on: ubuntu-latest
-    
-    steps:
 
+    steps:
       - name: Safety check for destroy
         if: ${{ inputs.action == 'destroy' && inputs.confirm_destroy != 'DESTROY' }}
         run: |
@@ -51,17 +56,18 @@ jobs:
 
       - name: Validate public access CIDRs input
         env:
-          PUBLIC_ACCESS_CIDRS_INPUT: ${{ inputs.public_access_cidrs }}
+          PUBLIC_ACCESS_CIDRS_INPUT: ${{ inputs.public_access_cidrs || secrets.PUBLIC_ACCESS_CIDRS }}
         run: |
           if ! public_access_cidrs=$(jq -ce '
             if type == "array" and length > 0 and all(.[]; type == "string") then .
             else error("expected a non-empty JSON array of CIDR strings")
             end
           ' <<< "$PUBLIC_ACCESS_CIDRS_INPUT"); then
-            echo '::error::public_access_cidrs must be a non-empty JSON array, for example ["203.0.113.10/32"].'
+            echo '::error::public_access_cidrs must be a non-empty JSON array, for example ["203.0.113.10/32"]. Set the PUBLIC_ACCESS_CIDRS secret or provide the public_access_cidrs workflow input.'
             exit 1
           fi
 
+          echo "::add-mask::$public_access_cidrs"
           printf 'TF_VAR_public_access_cidrs=%s\n' "$public_access_cidrs" >> "$GITHUB_ENV"
 
       - name: Configure AWS credentials
@@ -125,7 +131,7 @@ jobs:
       - name: Terraform Validate
         working-directory: ${{ inputs.working_directory }}
         run: terraform validate
-      
+
       - name: Terraform Plan
         if: ${{ inputs.action == 'plan' }}
         working-directory: ${{ inputs.working_directory }}
@@ -137,9 +143,8 @@ jobs:
         run: |
           terraform plan -input=false -out=tfplan
           terraform apply -input=false -auto-approve tfplan
-      
+
       - name: Terraform Destroy
         if: ${{ inputs.action == 'destroy' }}
         working-directory: ${{ inputs.working_directory }}
         run: terraform destroy -input=false -auto-approve
-    
