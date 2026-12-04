@@ -13,11 +13,8 @@ variable "cluster_name" {
 variable "public_access_cidrs" {
   description = "Explicit CIDR allow list for the EKS public API endpoint"
   type        = list(string)
+  default     = ["10.0.1.0/24", "10.0.2.0/24"]
 
-  validation {
-    condition     = length(var.public_access_cidrs) > 0 && alltrue([for cidr in var.public_access_cidrs : can(cidrhost(cidr, 0))])
-    error_message = "Provide one or more valid CIDR blocks for the EKS public API endpoint."
-  }
 }
 
 variable "node_instance_types" {

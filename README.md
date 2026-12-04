@@ -84,7 +84,7 @@ flowchart TB
 ├── backup.tf                  # Daily AWS Backup plan for the project's EFS and S3 resources
 ├── autoscaler.tf              # EKS Cluster Autoscaler, IRSA permissions, and node-group discovery
 ├── Backup_restore.md          # Backup coverage, schedule, and restore procedures
-├── variables.tf               # Input variables, AZ data source, CIDR locals
+├── variables.tf               # Input variables, AZ data source, and network locals
 ├── vpc.tf                     # terraform-aws-modules/vpc/aws + S3 Endpoint
 ├── s3.tf                      # Hardened private S3 gallery bucket
 ├── eks.tf                     # terraform-aws-modules/eks/aws + Piwigo IRSA
@@ -146,7 +146,7 @@ Run `terraform init` locally to generate `.terraform.lock.hcl`, then commit it t
 ## Prerequisites
 
 * **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` with least-privilege permissions for `autoscaling`, `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
-* **GitHub Actions:** the workflow is `.github/workflows/main.yml`; provide `public_access_cidrs` as a JSON list when starting a run.
+* **GitHub Actions:** the workflow is `.github/workflows/main.yml`; provide `public_access_cidrs` as a JSON array when starting a run, for example `["203.0.113.10/32"]`.
 ---
 
 ## Deployment & Teardown Runbook
