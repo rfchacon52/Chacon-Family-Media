@@ -17,11 +17,11 @@ on:
         type: string
         required: true
         default: '.'
-      public_access_cidrs:
-        description: 'Optional JSON array override of EKS public access CIDRs (defaults to PUBLIC_ACCESS_CIDRS secret)'
-        type: string
+       public_access_cidrs:
+        description: 'Optional JSON array override of EKS public access CIDRs'
+        type: list(string)
+        default: ["10.0.1.0/24", "10.0.2.0/24"]
         required: false
-        default: ''
       confirm_destroy:
         description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
         type: string
