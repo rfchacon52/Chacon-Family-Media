@@ -113,7 +113,7 @@ moved {
 
 moved {
   from = aws_iam_role_policy_attachment.node_cni
-  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["AmazonEKS_CNI_Policy"]
+  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"]
 }
 
 moved {
