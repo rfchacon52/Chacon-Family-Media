@@ -75,57 +75,6 @@ module "eks" {
   depends_on = [module.vpc]
 }
 
-# Keep existing EKS resources in state when switching ownership to the module.
-moved {
-  from = aws_eks_cluster.chacon_cluster
-  to   = module.eks.aws_eks_cluster.this[0]
-}
-
-moved {
-  from = aws_iam_role.cluster_role
-  to   = module.eks.aws_iam_role.this[0]
-}
-
-moved {
-  from = aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy
-  to   = module.eks.aws_iam_role_policy_attachment.this["AmazonEKSClusterPolicy"]
-}
-
-moved {
-  from = aws_cloudwatch_log_group.eks_cluster
-  to   = module.eks.aws_cloudwatch_log_group.this[0]
-}
-
-moved {
-  from = aws_eks_node_group.spot_nodes
-  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_eks_node_group.this[0]
-}
-
-moved {
-  from = aws_iam_role.node_role
-  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role.this[0]
-}
-
-moved {
-  from = aws_iam_role_policy_attachment.node_worker
-  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["AmazonEKSWorkerNodePolicy"]
-}
-
-moved {
-  from = aws_iam_role_policy_attachment.node_cni
-  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"]
-}
-
-moved {
-  from = aws_iam_role_policy_attachment.node_registry
-  to   = module.eks.module.eks_managed_node_group["spot_workers"].aws_iam_role_policy_attachment.this["AmazonEC2ContainerRegistryReadOnly"]
-}
-
-moved {
-  from = aws_iam_openid_connect_provider.eks
-  to   = module.eks.aws_iam_openid_connect_provider.oidc_provider[0]
-}
-
 # OIDC-backed IAM role for Piwigo pods to access the S3 photos bucket.
 resource "aws_iam_role" "piwigo_s3_role" {
   name = "${var.cluster_name}-piwigo-s3-role"
