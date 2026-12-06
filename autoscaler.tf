@@ -132,4 +132,9 @@ resource "helm_release" "cluster_autoscaler" {
     value = kubernetes_service_account_v1.cluster_autoscaler.metadata[0].name
   }
 
+  depends_on = [
+    aws_iam_role_policy.cluster_autoscaler,
+    aws_autoscaling_group_tag.cluster_autoscaler_enabled,
+    aws_autoscaling_group_tag.cluster_autoscaler_cluster,
+  ]
 }

@@ -213,7 +213,9 @@ resource "kubernetes_deployment_v1" "piwigo" {
 
   depends_on = [
     kubernetes_deployment_v1.mysql,
+    kubernetes_service_v1.mysql,
     kubernetes_persistent_volume_claim_v1.piwigo_efs,
+    aws_iam_role_policy.piwigo_s3_policy,
   ]
 }
 
