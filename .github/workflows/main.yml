@@ -49,7 +49,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-
+      # update submodules if any
+        with:
+          submodules: recursive
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
