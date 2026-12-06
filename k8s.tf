@@ -44,7 +44,7 @@ resource "helm_release" "nginx_ingress" {
         name  = "controller.service.targetPorts.https"
         value = "http"
       }
-    } 
+    } : {} 
 
     content {
       name  = set.value.name
