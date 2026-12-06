@@ -44,7 +44,7 @@ resource "helm_release" "nginx_ingress" {
         name  = "controller.service.targetPorts.https"
         value = "http"
       }
-    } : {}
+    } 
 
     content {
       name  = set.value.name
@@ -52,7 +52,6 @@ resource "helm_release" "nginx_ingress" {
     }
   }
 
-  depends_on = [module.eks]
 }
 
 data "kubernetes_service_v1" "ingress_nginx" {
@@ -72,7 +71,6 @@ resource "kubernetes_namespace_v1" "piwigo" {
     name = "piwigo"
   }
 
-  depends_on = [module.eks]
 }
 
 resource "kubernetes_service_account_v1" "piwigo" {
