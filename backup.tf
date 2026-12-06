@@ -67,13 +67,6 @@ resource "aws_backup_selection" "daily" {
     aws_s3_bucket.photos.arn,
   ]
 
-  depends_on = [
-    aws_iam_role_policy_attachment.backup,
-    aws_iam_role_policy_attachment.restore,
-    aws_iam_role_policy_attachment.s3_backup,
-    aws_iam_role_policy_attachment.s3_restore,
-    aws_s3_bucket_versioning.photos,
-  ]
 }
 
 data "kubernetes_persistent_volume_claim_v1" "mysql_data" {
