@@ -71,7 +71,6 @@ module "eks" {
     }
   }
 
-  depends_on = [module.vpc]
 }
 
 # OIDC-backed IAM role for Piwigo pods to access the S3 photos bucket.
