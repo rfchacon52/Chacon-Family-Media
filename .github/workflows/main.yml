@@ -1,5 +1,7 @@
 name: Chacon-Family-Workflow
 
+# This workflow is designed to manage Terraform lifecycle actions (plan, apply, destroy) for the Chacon Family EKS infrastructure.
+
 on:
   workflow_dispatch:
     inputs:
