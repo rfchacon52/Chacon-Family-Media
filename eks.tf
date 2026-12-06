@@ -10,7 +10,6 @@ module "eks" {
 
   endpoint_private_access      = true
   endpoint_public_access       = true
-  endpoint_public_access_cidrs = var.public_access_cidrs
   enabled_log_types            = ["api", "audit", "authenticator"]
   authentication_mode          = "API_AND_CONFIG_MAP"
 
