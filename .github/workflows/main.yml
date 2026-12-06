@@ -17,11 +17,6 @@ on:
         type: string
         required: true
         default: '.'
-      public_access_cidrs:
-        description: 'Required JSON array of trusted public CIDRs, e.g. ["203.0.113.10/32"]'
-        type: string
-        required: true
-      
       confirm_destroy:
         description: 'Type DESTROY to confirm cluster deletion (required only for destroy)'
         type: string
@@ -53,22 +48,6 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Validate public access CIDRs input
-        env:
-          PUBLIC_ACCESS_CIDRS_INPUT: ${{ inputs.public_access_cidrs }}
-        run: |
-          if ! public_access_cidrs=$(jq -ce '
-            if type == "array" and length > 0 and all(.[]; type == "string") then .
-            else error("expected a non-empty JSON array of CIDR strings")
-            end
-          ' <<< "$PUBLIC_ACCESS_CIDRS_INPUT"); then
-            echo '::error::public_access_cidrs must be a non-empty JSON array, for example ["203.0.113.10/32"]. Replace the example with your public IP CIDR.'
-            exit 1
-          fi
-
-          echo "::add-mask::$public_access_cidrs"
-          printf 'TF_VAR_public_access_cidrs=%s\n' "$public_access_cidrs" >> "$GITHUB_ENV"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
