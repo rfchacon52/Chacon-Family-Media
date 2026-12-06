@@ -10,16 +10,6 @@ variable "cluster_name" {
   default     = "chacon-cluster"
 }
 
-variable "public_access_cidrs" {
-  description = "Explicit public CIDR allow list for the EKS API endpoint"
-  type        = list(string)
-
-  validation {
-    condition     = length(var.public_access_cidrs) > 0 && alltrue([for cidr in var.public_access_cidrs : can(cidrhost(cidr, 0))])
-    error_message = "Provide one or more valid CIDR blocks for the EKS public API endpoint."
-  }
-}
-
 variable "node_instance_types" {
   description = "EC2 Spot instance types for EKS worker nodes (medium recommended for CSI + MySQL + Piwigo)"
   type        = list(string)
