@@ -1,3 +1,4 @@
+# Create a VPC with public and private subnets, NAT gateway, and route tables using the terraform-aws-modules/vpc/aws module.
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "6.9.0"

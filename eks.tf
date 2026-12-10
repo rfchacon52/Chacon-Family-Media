@@ -3,7 +3,7 @@ module "eks" {
   version = "21.30.2"
 
   name               = var.cluster_name
-  kubernetes_version = "1.35" 
+  kubernetes_version = "1.37" 
 
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
@@ -58,7 +58,7 @@ module "eks" {
       max_size     = 3
       desired_size = 2
       update_config = {
-        max_unavailable = 1
+      max_unavailable = 1
       }
 
       use_latest_ami_release_version = false
