@@ -273,5 +273,4 @@ resource "kubernetes_ingress_v1" "piwigo_ingress" {
     }
   }
 
-  depends_on = [helm_release.nginx_ingress]
 }
