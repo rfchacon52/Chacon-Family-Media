@@ -7,10 +7,8 @@ They say that the average person is forgot after 200 years. I want to investigat
 
 **Preserving Family Memories:** I am very passionate about creating personal family albums and integrating slideshows with music so family members can easily revisit and enjoy our favorite moments together in a private, dedicated space.
   
-**Continuous Learning & SRE Devops and Cloud Engineering:** The second goal of this project is to apply the infrastructure, automation, and cloud architecture skills I've built over the years—and keep pushing them forward.I want to continue improving it for performance, security,  Rather than running a simple one-off server, the entire platform is built 100% as Infrastructure-as-Code. 
+**Continuous Learning (SRE Devops and Cloud Engineering)** The second goal of this project is to apply the infrastructure, automation, and cloud architecture skills I've built over the years—and keep pushing them forward.I want to continue improving it for performance, security,  Rather than running a simple one-off server, the entire platform is built 100% as Infrastructure-as-Code. 
 
-using Terraform, Amazon EKS (in private subnets), MySQL 8.4 on EBS `gp3`, Amazon EFS, private Amazon S3 storage via IRSA, optional ACM + Route 53 HTTPS, and automated GitHub Actions pipelines with native S3 state locking (
-100% Infrastructure-as-Code deployment of [Piwigo](https://piwigo.org/) on **Amazon EKS** in private subnets with **MySQL 8.4** (EBS `gp3`), shared **Amazon EFS** storage, private **Amazon S3** photo storage via **IRSA**, and optional **ACM + Route 53 HTTPS**—automated through **GitHub Actions** using native S3 state loc
 
 ---
 
