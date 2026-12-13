@@ -3,9 +3,9 @@
 ## About This Project
 
 **Chacon Family Media** is a self-hosted family photo gallery built with **Piwigo** on **Amazon EKS**, combining two things I care deeply about preserving family memories and continuous hands-on engineering.
-They say that the average person is forgot after 200 years. I want to investigate how my family can colabrate and contribute the thousands of pictures they have on their phones. 
+They say that the average person is forgot after 200 years. 
 
-**Preserving Family Memories:** I am very passionate about creating personal family albums and integrating slideshows with music so family members can easily revisit and enjoy our favorite moments together in a private, dedicated space.
+**Preserving Family Memories:** I am very passionate about creating personal family albums and integrating slideshows with music so family members can easily revisit and enjoy our favorite moments together in a private, dedicated space. I want to investigate how my family can colabrate and contribute the thousands of pictures they have on their phones.
   
 **Continuous Learning (SRE Devops and Cloud Engineering)** The second goal of this project is to apply the infrastructure, automation, and cloud architecture skills I've built over the years—and keep pushing them forward.I want to continue improving it for performance, security,  Rather than running a simple one-off server, the entire platform is built 100% as Infrastructure-as-Code. 
 
