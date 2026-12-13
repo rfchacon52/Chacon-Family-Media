@@ -1,6 +1,6 @@
 # Chacon Family Photo Gallery
 
-This project deploys Piwigo on Amazon EKS with MySQL, shared EFS storage, a private S3 photo bucket, and an optional public HTTPS endpoint. Terraform manages the AWS infrastructure and Kubernetes workloads.
+This project runs Piwigo on Amazon EKS with MySQL, shared EFS storage, a private S3 photo bucket, and an optional HTTPS endpoint. Platform Terraform and Piwigo application delivery use separate states and workflows.
 
 ## Architecture
 
@@ -102,12 +102,15 @@ sequenceDiagram
 ## Terraform components
 
 - [`vpc.tf`](./vpc.tf) configures [`terraform-aws-modules/vpc/aws`](https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws/latest) v6.9.0, including the public/private subnets, single NAT gateway, shared route tables, and S3 gateway endpoint.
-- [`eks.tf`](./eks.tf) configures [`terraform-aws-modules/eks/aws`](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws/latest) v21.30.2, the Spot node group, control-plane logging, core EKS add-ons, and the Piwigo IRSA role.
+- [`eks.tf`](./eks.tf) configures [`terraform-aws-modules/eks/aws`](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws/latest) v21.30.2, the Spot node group, control-plane logging, core EKS add-ons, Piwigo IRSA, and its ECR repository.
 - [`storage.tf`](./storage.tf) provisions encrypted EFS, mount targets, EBS/EFS CSI add-ons, StorageClasses, and claims.
 - [`s3.tf`](./s3.tf) provisions a private, versioned, AES-256-encrypted photo bucket that denies non-TLS access and is not force-deleted.
 - [`backup.tf`](./backup.tf) schedules daily AWS Backup recovery points for EFS, S3, and the MySQL EBS volume.
-- [`mysql.tf`](./mysql.tf) generates MySQL passwords and deploys MySQL with an EBS-backed claim.
-- [`k8s.tf`](./k8s.tf) deploys Ingress-Nginx and the Piwigo application.
+- [`mysql.tf`](./mysql.tf) generates MySQL passwords and creates the database Secret; the EBS claim remains in [`storage.tf`](./storage.tf).
+- [`k8s.tf`](./k8s.tf) deploys Ingress-Nginx and creates the shared namespace.
+- [`argocd.tf`](./argocd.tf) installs Argo CD as a platform Helm release; it is not configured to manage Piwigo.
+- [`piwigo/chart/`](./piwigo/chart/) contains Piwigo and MySQL workload resources, and [`piwigo/deploy/`](./piwigo/deploy/) manages the chart through Terraform with the separate `chacon-family/piwigo-app.tfstate` key.
+- [`.github/workflows/piwigo.yml`](./.github/workflows/piwigo.yml) builds a version-pinned image, publishes it to ECR with an immutable tag, and applies the Piwigo Helm release.
 - [`dns_tls.tf`](./dns_tls.tf) optionally provisions an ACM certificate and Route 53 records.
 - [`autoscaler.tf`](./autoscaler.tf) deploys Cluster Autoscaler with IRSA and scoped scaling permissions.
 - [`versions.tf`](./versions.tf) defines Terraform/provider constraints and the encrypted S3 backend.
@@ -121,7 +124,7 @@ The GitHub Actions workflow is [`main.yml`](./.github/workflows/main.yml). It ru
 
 ```mermaid
 flowchart TD
-    Start["Run workflow manually"] --> Inputs["Choose plan, apply, or destroy<br/>Provide public_access_cidrs JSON list"]
+    Start["Run platform workflow manually"] --> Inputs["Choose plan, apply, or destroy"]
     Inputs --> Guard{"Destroy selected?"}
     Guard -->|"Yes"| Confirm{"confirm_destroy is DESTROY?"}
     Confirm -->|"No"| Abort["Stop without destroying"]
@@ -136,17 +139,18 @@ flowchart TD
     Action -->|"apply"| PlanApply["Create saved plan"]
     PlanApply --> Apply["terraform apply saved plan"]
     Action -->|"destroy + confirmed"| Destroy["terraform destroy"]
+    AppStart["Run Piwigo workflow manually"] --> Build["Build and push immutable ECR image"]
+    Build --> AppTF["Terraform Helm release<br/>separate S3 state key"]
 ```
 
 ### GitHub Actions setup
 
 1. Configure repository secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` with least-privilege AWS permissions for the managed services.
 2. Set `TF_STATE_BUCKET` in the workflow to an S3 bucket name that is globally unique and available to that AWS identity. The workflow enables versioning, server-side encryption, and S3 public access blocks for both existing and newly created buckets.
-3. Run **Actions → Chacon-Family-Workflow → Run workflow**.
-4. Provide `public_access_cidrs` as a JSON list of trusted public CIDRs, for example `["198.51.100.25/32"]` (replace the documentation address with your actual IP/CIDR).
-5. Select `plan` first and review its output. Select `apply` to deploy. For `destroy`, enter exactly `DESTROY` in `confirm_destroy`.
+3. Run **Actions → Chacon-Family-Workflow → Run workflow**. Select `plan` to review the platform, then `apply` to create/update it. For `destroy`, enter exactly `DESTROY` in `confirm_destroy`.
+4. After platform apply, run **Actions → Build and deploy Piwigo → Run workflow** with `action: deploy` and an exact LinuxServer Piwigo image tag. This workflow builds/pushes an immutable ECR image and automatically plans/applies the separate app state without a review gate. For teardown, choose `action: destroy` and type `DESTROY` in the confirmation field.
 
-The EKS public API endpoint has no unrestricted default. Terraform requires at least one valid CIDR. For local runs, supply `public_access_cidrs` in `terraform.tfvars` or through `TF_VAR_public_access_cidrs`.
+For the first migration from the previous configuration, apply the platform changes first. That removes the old Terraform-managed Piwigo and MySQL Deployments/Services, Piwigo ServiceAccount, and Ingress while retaining the namespace, database Secret/PVC, EFS claim and data, S3 bucket, and IRSA role. The app workflow then installs the replacement Helm release. Expect brief downtime during this ownership handoff. Destroy the app release/state before destroying the cluster platform.
 
 ### Local Terraform workflow
 
@@ -161,8 +165,8 @@ terraform init \
   -backend-config="encrypt=true"
 
 terraform validate
-terraform plan -var='public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
-terraform apply -var='public_access_cidrs=["YOUR_PUBLIC_IP/32"]'
+terraform plan
+terraform apply
 ```
 
 Generate and commit `.terraform.lock.hcl` with `terraform init` so provider selections remain reproducible.
@@ -175,7 +179,6 @@ Important inputs:
 | --- | --- | --- |
 | `aws_region` | `us-east-1` | AWS region for resources |
 | `cluster_name` | `chacon-cluster` | EKS and resource naming |
-| `public_access_cidrs` | Required | Valid CIDR allow list for the public EKS API |
 | `node_instance_types` | `["t3a.medium", "t3.medium"]` | Spot worker types |
 | `enable_https` | `false` | Enables ACM and Route 53 configuration |
 | `route53_zone_name`, `domain_name` | Empty | Required when HTTPS is enabled |
@@ -184,7 +187,7 @@ Useful outputs include `cluster_name`, `cluster_endpoint`, `nat_gateway_public_i
 
 ## Security, backups, and teardown
 
-- EKS public API access is restricted to the explicitly supplied CIDRs. The public application load balancer remains internet-facing.
+- EKS API access is enabled on public and private endpoints. The public application load balancer remains internet-facing.
 - The gallery S3 bucket blocks public access, enforces bucket-owner ownership, encrypts objects, denies insecure transport, and has `force_destroy = false`.
 - EFS is encrypted at rest. The EBS StorageClass requests encrypted volumes.
 - Terraform state is stored in S3 with encryption and versioning; CI uses S3 native state locking.

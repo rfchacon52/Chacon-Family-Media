@@ -1,0 +1,146 @@
+name: Build and deploy Piwigo
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deploy the selected image or destroy the Piwigo release
+        type: choice
+        required: true
+        default: deploy
+        options:
+          - deploy
+          - destroy
+      piwigo_version:
+        description: Exact LinuxServer Piwigo image tag to package (for example, 16.4.0-ls363)
+        type: string
+        required: false
+      confirm_destroy:
+        description: Type DESTROY to remove the Piwigo Helm release
+        type: string
+        required: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_STATE_BUCKET: chacon-family-tfstate-unique-id
+
+concurrency:
+  group: chacon-family-terraform
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Confirm app destroy
+        if: ${{ inputs.action == 'destroy' && inputs.confirm_destroy != 'DESTROY' }}
+        run: |
+          echo "Destroy aborted. Type DESTROY in confirm_destroy."
+          exit 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.0
+
+      - name: Resolve infrastructure outputs
+        id: infrastructure
+        run: |
+          terraform init \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=chacon-family/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+          echo "ecr_repository=$(terraform output -raw piwigo_ecr_repository_url)" >> "$GITHUB_OUTPUT"
+          echo "s3_bucket=$(terraform output -raw s3_bucket_name)" >> "$GITHUB_OUTPUT"
+          echo "domain_name=$(terraform output -raw piwigo_domain_name)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Amazon ECR
+        if: ${{ inputs.action == 'deploy' }}
+        env:
+          ECR_REPOSITORY: ${{ steps.infrastructure.outputs.ecr_repository }}
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "${ECR_REPOSITORY%%/*}"
+
+      - name: Require a pinned upstream image tag
+        if: ${{ inputs.action == 'deploy' }}
+        env:
+          PIWIGO_VERSION: ${{ inputs.piwigo_version }}
+        run: |
+          if [ -z "$PIWIGO_VERSION" ] || [ "$PIWIGO_VERSION" = "latest" ]; then
+            echo "Enter an exact LinuxServer version tag instead of latest."
+            exit 1
+          fi
+
+      - name: Build and publish immutable Piwigo image
+        if: ${{ inputs.action == 'deploy' }}
+        env:
+          ECR_REPOSITORY: ${{ steps.infrastructure.outputs.ecr_repository }}
+          PIWIGO_VERSION: ${{ inputs.piwigo_version }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_attempt }}
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --build-arg "PIWIGO_VERSION=${PIWIGO_VERSION}" \
+            --tag "${ECR_REPOSITORY}:${IMAGE_TAG}" \
+            piwigo/image
+          docker push "${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+      - name: Initialize the separate Piwigo Terraform state
+        working-directory: piwigo/deploy
+        run: |
+          terraform init \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=chacon-family/piwigo-app.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+
+      - name: Plan Piwigo release
+        if: ${{ inputs.action == 'deploy' }}
+        working-directory: piwigo/deploy
+        env:
+          TF_VAR_aws_region: ${{ env.AWS_REGION }}
+          TF_VAR_cluster_name: chacon-cluster
+          TF_VAR_image_tag: ${{ inputs.action == 'deploy' && format('{0}-{1}', github.sha, github.run_attempt) || 'destroy-unused' }}
+          TF_VAR_s3_bucket_name: ${{ steps.infrastructure.outputs.s3_bucket }}
+          TF_VAR_domain_name: ${{ steps.infrastructure.outputs.domain_name }}
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Apply Piwigo release
+        if: ${{ inputs.action == 'deploy' }}
+        working-directory: piwigo/deploy
+        env:
+          TF_VAR_aws_region: ${{ env.AWS_REGION }}
+          TF_VAR_cluster_name: chacon-cluster
+          TF_VAR_image_tag: ${{ inputs.action == 'deploy' && format('{0}-{1}', github.sha, github.run_attempt) || 'destroy-unused' }}
+          TF_VAR_s3_bucket_name: ${{ steps.infrastructure.outputs.s3_bucket }}
+          TF_VAR_domain_name: ${{ steps.infrastructure.outputs.domain_name }}
+        run: terraform apply -input=false -auto-approve tfplan
+
+      - name: Destroy Piwigo release
+        if: ${{ inputs.action == 'destroy' && inputs.confirm_destroy == 'DESTROY' }}
+        working-directory: piwigo/deploy
+        env:
+          TF_VAR_aws_region: ${{ env.AWS_REGION }}
+          TF_VAR_cluster_name: chacon-cluster
+          TF_VAR_image_tag: destroy-unused
+          TF_VAR_s3_bucket_name: ${{ steps.infrastructure.outputs.s3_bucket }}
+          TF_VAR_domain_name: ${{ steps.infrastructure.outputs.domain_name }}
+        run: terraform destroy -input=false -auto-approve

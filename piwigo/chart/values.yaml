@@ -1,0 +1,50 @@
+replicaCount: 2
+
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: piwigo-sa
+  roleArn: ""
+
+service:
+  name: piwigo-service
+  port: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  host: ""
+
+storage:
+  claimName: piwigo-efs-pvc
+
+aws:
+  region: us-east-1
+  bucketName: ""
+
+mysql:
+  enabled: true
+  image: mysql:8.4
+  deploymentName: mysql
+  serviceName: piwigo-mysql
+  secretName: mysql-secret
+  claimName: data-piwigo-mysql-0
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

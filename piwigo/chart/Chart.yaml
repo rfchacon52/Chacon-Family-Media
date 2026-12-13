@@ -1,0 +1,6 @@
+apiVersion: v2
+name: piwigo
+description: Piwigo web application for the Chacon family EKS cluster
+type: application
+version: 0.1.0
+appVersion: "16.5.0"

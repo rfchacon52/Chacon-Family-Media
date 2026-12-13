@@ -77,21 +77,27 @@ flowchart TB
 ```text
 .
 ├── .github/workflows/
-│   └── main.yml               # Manual plan / apply / destroy CI/CD pipeline
+│   ├── main.yml               # Manual cluster-platform plan / apply / destroy
+│   └── piwigo.yml             # Build immutable image and deploy app Helm release
 ├── docs/
 │   └── network-diagram.png    # Optional static architecture graphic
 ├── versions.tf                # Terraform/provider versions, S3 backend, exec auth
 ├── backup.tf                  # Daily AWS Backup plan for the project's EFS and S3 resources
 ├── autoscaler.tf              # EKS Cluster Autoscaler, IRSA permissions, and node-group discovery
+├── argocd.tf                  # Argo CD platform release installed with Terraform Helm provider
 ├── Backup_restore.md          # Backup coverage, schedule, and restore procedures
 ├── variables.tf               # Input variables, AZ data source, and network locals
 ├── vpc.tf                     # terraform-aws-modules/vpc/aws + S3 Endpoint
 ├── s3.tf                      # Hardened private S3 gallery bucket
-├── eks.tf                     # terraform-aws-modules/eks/aws + Piwigo IRSA
+├── eks.tf                     # EKS, Piwigo IRSA, and Piwigo ECR repository
 ├── storage.tf                 # EBS/EFS CSI add-ons, EFS filesystem, StorageClasses, PVCs
-├── mysql.tf                   # Auto-generated DB secrets, MySQL 8.4 Deployment & Service
+├── mysql.tf                   # Auto-generated MySQL DB credentials and Kubernetes Secret
 ├── dns_tls.tf                 # Optional ACM TLS certificate & Route 53 CNAME
-├── k8s.tf                     # Ingress-Nginx (NLB) & 2-replica EFS-backed Piwigo app
+├── k8s.tf                     # Ingress-Nginx (NLB) and shared Kubernetes namespace
+├── piwigo/
+│   ├── image/Dockerfile        # Version-pinned LinuxServer image wrapper
+│   ├── chart/                  # Piwigo Deployment, Service, Ingress, and ServiceAccount
+│   └── deploy/                 # Separate Terraform state for the Helm release
 ├── outputs.tf                 # Cluster, NAT, EFS, IRSA, URL, & sensitive DB outputs
 └── README.md
 ```
@@ -103,16 +109,19 @@ flowchart TB
 | File | Responsibility | Key Resources |
 | :--- | :--- | :--- |
 | **`versions.tf`** | Constrains Terraform (`~> 1.17.0`) and providers (`aws`, `helm`, `kubernetes`, `random`, `tls`), enables S3 state encryption, and uses `aws eks get-token` exec auth to avoid 15-minute token timeouts. CI configures S3 native state locking with `use_lockfile = true`. | `terraform`, `provider "aws"`, `provider "kubernetes"`, `provider "helm"` |
-| **`variables.tf`** | Defines configurable inputs, including required `public_access_cidrs` for the EKS public API, fetches available AZs, and sets VPC/subnet CIDRs. | `variable.*`, `data.aws_availability_zones.available`, `locals` |
+| **`variables.tf`** | Defines configurable cluster, database, and optional HTTPS inputs, fetches available AZs, and sets VPC/subnet CIDRs. | `variable.*`, `data.aws_availability_zones.available`, `locals` |
 | **`vpc.tf`** | Configures `terraform-aws-modules/vpc/aws` for public and private subnets, a single NAT gateway, and an S3 Gateway Endpoint. | `module.vpc`, `aws_vpc_endpoint.s3` |
 | **`s3.tf`** | Provisions a uniquely named gallery bucket with Public Access Block, `BucketOwnerEnforced` ownership, versioning, AES-256 encryption, TLS-only access, and deletion protection (`force_destroy = false`). | `random_id.suffix`, `aws_s3_bucket.photos`, `aws_s3_bucket_*` |
 | **`backup.tf`** | Creates an AWS Backup vault, daily 05:00 UTC plan with 35-day retention, service role, and EFS/S3/MySQL EBS resource selections. | `aws_backup_vault`, `aws_backup_plan`, `aws_backup_selection`, `aws_iam_role.backup`, `aws_ec2_tag.mysql_ebs_backup` |
-| **`autoscaler.tf`** | Deploys the EKS Cluster Autoscaler with IRSA, narrowly scoped Auto Scaling permissions, and discovery tags on the managed Spot node group's Auto Scaling group. | `helm_release.cluster_autoscaler`, `aws_iam_role.cluster_autoscaler`, `aws_autoscaling_group_tag` |
-| **`eks.tf`** | Configures `terraform-aws-modules/eks/aws` for the EKS cluster, 7-day control-plane logs, managed core add-ons, a private Spot node group, IRSA, and the Piwigo S3 role. | `module.eks`, `aws_iam_role.piwigo_s3_role` |
+| **`autoscaler.tf`** | Deploys Cluster Autoscaler with IRSA, narrowly scoped Auto Scaling permissions, and node-group discovery tags. | `helm_release.cluster_autoscaler`, `aws_iam_role.cluster_autoscaler`, `aws_autoscaling_group_tag` |
+| **`argocd.tf`** | Installs Argo CD as a platform Helm release. It does not manage Piwigo while the separate Terraform/Helm state owns that release. | `helm_release.argocd` |
+| **`eks.tf`** | Configures `terraform-aws-modules/eks/aws` for EKS, managed core add-ons, a private Spot node group, IRSA, and an immutable ECR repository for Piwigo images. | `module.eks`, `aws_iam_role.piwigo_s3_role`, `aws_ecr_repository.piwigo` |
 | **`storage.tf`** | Installs managed `aws-ebs-csi-driver` and `aws-efs-csi-driver` EKS add-ons with IRSA roles, provisions an encrypted EFS filesystem with private-subnet mount targets (TCP 2049 from EKS SG), and creates `gp3-ebs`/`efs-sc` StorageClasses plus `data-piwigo-mysql-0` (10Gi RWO) and `piwigo-efs-pvc` (20Gi RWX). | `aws_eks_addon`, `aws_efs_file_system`, `aws_efs_mount_target`, `kubernetes_storage_class_v1`, `kubernetes_persistent_volume_claim_v1` |
-| **`mysql.tf`** | Generates 24-character `random_password` secrets (no plaintext passwords in Git), stores them in `mysql-secret`, deploys MySQL 8.4 (`Recreate` strategy for RWO EBS) with TCP probes, and exposes `piwigo-mysql` (`ClusterIP:3306`). | `random_password`, `kubernetes_secret_v1`, `kubernetes_deployment_v1.mysql`, `kubernetes_service_v1.mysql` |
+| **`mysql.tf`** | Generates 24-character `random_password` secrets (no plaintext passwords in Git) and stores them in `mysql-secret`. | `random_password`, `kubernetes_secret_v1` |
 | **`dns_tls.tf`** | Optional HTTPS layer (`enable_https = true`). Requests an ACM cert, creates Route 53 DNS validation records, awaits issuance, and points `domain_name` (CNAME) to the Ingress-Nginx NLB. | `aws_acm_certificate`, `aws_route53_record`, `aws_acm_certificate_validation` |
-| **`k8s.tf`** | Installs `ingress-nginx` via Helm (internet-facing cross-zone NLB with optional ACM TLS on 443), creates the `piwigo` namespace and IRSA-annotated `piwigo-sa`, deploys 2 AZ-spread Piwigo pods mounting EFS at `/config` and `/gallery`, and configures the ClusterIP Service and Ingress. | `helm_release.nginx_ingress`, `kubernetes_namespace_v1`, `kubernetes_service_account_v1`, `kubernetes_deployment_v1.piwigo`, `kubernetes_ingress_v1` |
+| **`k8s.tf`** | Installs ingress-nginx (internet-facing NLB with optional ACM TLS) and creates the namespace used by MySQL and Piwigo. | `helm_release.nginx_ingress`, `kubernetes_namespace_v1` |
+| **`piwigo/chart/`** | Helm chart for Piwigo and MySQL runtime workloads. | Piwigo/MySQL Deployments and Services, ServiceAccount, Ingress |
+| **`piwigo/deploy/`** | Manages the Piwigo chart through Terraform's Helm provider with its own S3 key (`chacon-family/piwigo-app.tfstate`). | `helm_release.piwigo` |
 | **`outputs.tf`** | Exposes operational details (`piwigo_url`, `nlb_hostname`, `cluster_name`, `nat_gateway_public_ip`, `efs_file_system_id`, `s3_bucket_name`, `mysql_service_host`) and sensitive MySQL credentials. | `output.*` |
 
 See [Backup_restore.md](./Backup_restore.md) for AWS Backup setup, coverage limitations, and EFS/S3 restore procedures.
@@ -141,33 +150,52 @@ kubectl logs deployment/cluster-autoscaler -n kube-system --tail=100
 
 Run `terraform init` locally to generate `.terraform.lock.hcl`, then commit it to keep provider selections reproducible. Use `terraform init -upgrade` only when intentionally upgrading providers.
 
+The Helm provider uses version 3.3.x. After upgrading from version 2, run `terraform init -upgrade` and review `terraform plan` before applying; Helm provider 3 uses object-style Kubernetes configuration and list-style release `set` values.
+
 ---
 
 ## Prerequisites
 
-* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` with least-privilege permissions for `autoscaling`, `backup`, `ec2`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
-* **GitHub Actions:** the workflow is `.github/workflows/main.yml`; provide `public_access_cidrs` as a JSON array when starting a run, for example `["203.0.113.10/32"]`.
+* **GitHub Repository Secrets:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` with least-privilege permissions for `autoscaling`, `backup`, `ec2`, `ecr`, `eks`, `iam` (including `iam:PassRole`), `s3`, `elasticfilesystem`, `logs`, and (if using HTTPS) `acm` and `route53`.
+* **GitHub Actions:** `.github/workflows/main.yml` manages the platform; `.github/workflows/piwigo.yml` builds and deploys Piwigo. The AWS identity needs ECR push access and EKS Kubernetes admin access in addition to the platform permissions above.
+
+## Application delivery and state ownership
+
+The platform Terraform state remains in `chacon-family/terraform.tfstate`. It owns EKS, networking, IAM, ECR, shared storage, the namespace, MySQL credentials and PVCs, ingress-nginx, Cluster Autoscaler, and Argo CD. The separate Piwigo Helm release owns the Piwigo and MySQL Deployments/Services, the Piwigo ServiceAccount, and the Piwigo Ingress. Its state key is `chacon-family/piwigo-app.tfstate`.
+
+The Piwigo workflow is manually dispatched with `action: deploy` and an exact LinuxServer Piwigo image tag (for example, `16.4.0-ls363`). It builds a versioned wrapper image, pushes it to the immutable ECR repository with the Git commit SHA and run attempt as its tag, then runs Terraform plan and apply without an approval gate. The workflow input updates the deployed image tag and applies it immediately, without a separate chart edit or review step. Use `action: destroy` with `confirm_destroy: DESTROY` to remove the app release.
+
+### One-time migration for an existing cluster
+
+1. Apply the updated platform Terraform from **Actions → Chacon-Family-Workflow → apply**. This removes the old Piwigo and MySQL Deployments/Services, IRSA ServiceAccount, and Piwigo Ingress from the platform state and cluster. Expect a short service outage during the handoff.
+2. The platform apply keeps the `piwigo` namespace, MySQL Secret and PVC, EFS filesystem, `piwigo-efs-pvc`, S3 bucket, and Piwigo IAM role. Database files remain on the existing EBS PVC; photo and configuration data remains on EFS/S3.
+3. Run **Actions → Build and deploy Piwigo → Run workflow**, enter a pinned LinuxServer image tag, and start the workflow. It builds and pushes the ECR image, then creates `piwigo-app.tfstate` and installs the Helm release.
+4. Confirm `kubectl get pods,svc,ingress -n piwigo` and open the existing Piwigo URL.
+
+After migration, use the Piwigo workflow to update the application. Do not add Piwigo Kubernetes resources back to the platform Terraform state. For teardown, destroy the Piwigo release from its own state first, then destroy the platform; S3's `force_destroy = false` protects photo data.
+
+Argo CD is installed by platform Terraform as a separately managed platform add-on. It is not configured to sync the Piwigo chart because Terraform's Helm provider owns that release. If you later choose Argo CD for application delivery, first transfer ownership of the Piwigo release rather than having Argo CD and Terraform manage it at the same time.
 ---
 
 ## Deployment & Teardown Runbook
 
-### 1. Deploy the Full Stack (GitHub Actions)
+### 1. Deploy the Cluster Platform (GitHub Actions)
 
 1. Commit and push all `.tf` files, `.terraform.lock.hcl`, and `.github/workflows/main.yml` to `main`.
 2. Open **Actions** -> **Chacon-Family-Workflow** -> **Run workflow**.
 3. Run `action: plan` to review the execution plan, then run `action: apply`.
-4. Before running `plan` or `apply`, provide the EKS API allow list as a JSON list of trusted public CIDRs in the `public_access_cidrs` workflow input (for example, your current public IP as a `/32`). The workflow intentionally has no open-to-the-world default. For local Terraform runs, set the same value in `terraform.tfvars`:
-   ```hcl
-   public_access_cidrs = ["203.0.113.10/32"] # replace with your public IP CIDR
-   ```
-5. *(Optional HTTPS)* Add the following to `terraform.tfvars` (or pass `TF_VAR_*` env vars) before running `apply`:
+4. *(Optional HTTPS)* Add the following to `terraform.tfvars` (or pass `TF_VAR_*` env vars) before running `apply`:
    ```hcl
    enable_https      = true
    route53_zone_name = "yourdomain.com"
    domain_name       = "photos.yourdomain.com"
    ```
 
-### 2. Retrieve Credentials & Complete the Piwigo Setup Wizard
+### 2. Build and deploy Piwigo
+
+After the platform apply completes, run **Actions → Build and deploy Piwigo → Run workflow** and enter an exact LinuxServer Piwigo image tag. The workflow builds and publishes an immutable ECR image, then plans and applies the separate Helm release state automatically.
+
+### 3. Retrieve Credentials & Complete the Piwigo Setup Wizard
 
 Connect `kubectl` locally and pull the auto-generated database password and Piwigo URL:
 
@@ -189,9 +217,9 @@ Open the URL in your browser and enter the database settings in the Piwigo insta
 * **Password:** `<decoded mysql-password from above>`
 * **Database name:** `piwigo`
 
-### 3. Teardown (Stop EKS, NAT Gateway, EBS, & EFS Billing)
+### 4. Teardown (Stop EKS, NAT Gateway, EBS, & EFS Billing)
 
-Run **Actions** -> **Chacon-Family-Workflow** -> **Run workflow** with:
+First run **Actions** -> **Build and deploy Piwigo** -> **Run workflow** with `action: destroy` and `confirm_destroy: DESTROY`. Then run **Actions** -> **Chacon-Family-Workflow** -> **Run workflow** with:
 * `action`: `destroy`
 * `confirm_destroy`: `DESTROY`
 
@@ -199,7 +227,7 @@ Because Terraform owns the Helm release, Kubernetes PVCs (`reclaim_policy = "Del
 
 The S3 gallery bucket uses `force_destroy = false` to protect photos. Before destroying the stack, back up or intentionally delete all objects and object versions; otherwise Terraform will refuse to remove the non-empty bucket.
 
-### 4. Outputs
+### 5. Outputs
 ```text
 Outputs:
 cluster_endpoint = "https://3EC9B09E0E45DF97AFD4FBF45B980373.gr7.us-east-1.eks.amazonaws.com"

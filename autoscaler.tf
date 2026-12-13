@@ -102,35 +102,32 @@ resource "helm_release" "cluster_autoscaler" {
   atomic     = true
   timeout    = 300
 
-  set {
-    name  = "autoDiscovery.clusterName"
-    value = var.cluster_name
-  }
-
-  set {
-    name  = "awsRegion"
-    value = var.aws_region
-  }
-
-  set {
-    name  = "image.tag"
-    value = "v${module.eks.cluster_version}.0"
-  }
-
-  set {
-    name  = "extraArgs.skip-nodes-with-system-pods"
-    value = "false"
-  }
-
-  set {
-    name  = "rbac.serviceAccount.create"
-    value = "false"
-  }
-
-  set {
-    name  = "rbac.serviceAccount.name"
-    value = kubernetes_service_account_v1.cluster_autoscaler.metadata[0].name
-  }
+  set = [
+    {
+      name  = "autoDiscovery.clusterName"
+      value = var.cluster_name
+    },
+    {
+      name  = "awsRegion"
+      value = var.aws_region
+    },
+    {
+      name  = "image.tag"
+      value = "v${module.eks.cluster_version}.0"
+    },
+    {
+      name  = "extraArgs.skip-nodes-with-system-pods"
+      value = "false"
+    },
+    {
+      name  = "rbac.serviceAccount.create"
+      value = "false"
+    },
+    {
+      name  = "rbac.serviceAccount.name"
+      value = kubernetes_service_account_v1.cluster_autoscaler.metadata[0].name
+    },
+  ]
 
   depends_on = [
     aws_iam_role_policy.cluster_autoscaler,
@@ -138,3 +135,4 @@ resource "helm_release" "cluster_autoscaler" {
     aws_autoscaling_group_tag.cluster_autoscaler_cluster,
   ]
 }
+

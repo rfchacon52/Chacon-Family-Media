@@ -3,15 +3,15 @@ module "eks" {
   version = "21.30.2"
 
   name               = var.cluster_name
-  kubernetes_version = "1.37" 
+  kubernetes_version = "1.37"
 
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
 
-  endpoint_private_access      = true
-  endpoint_public_access       = true
-  enabled_log_types            = ["api", "audit", "authenticator"]
-  authentication_mode          = "API_AND_CONFIG_MAP"
+  endpoint_private_access = true
+  endpoint_public_access  = true
+  enabled_log_types       = ["api", "audit", "authenticator"]
+  authentication_mode     = "API_AND_CONFIG_MAP"
 
   enable_cluster_creator_admin_permissions = true
   enable_irsa                              = true
@@ -19,11 +19,11 @@ module "eks" {
   encryption_config = null
   create_kms_key    = false
 
-  create_security_group             = false
-  create_node_security_group        = false
+  create_security_group              = false
+  create_node_security_group         = false
   create_primary_security_group_tags = false
 
-  create_cloudwatch_log_group           = true
+  create_cloudwatch_log_group            = true
   cloudwatch_log_group_retention_in_days = 7
 
   iam_role_name            = "${var.cluster_name}-role"
@@ -31,17 +31,17 @@ module "eks" {
 
   addons = {
     coredns = {
-      resolve_conflicts_on_create  = "OVERWRITE"
-      resolve_conflicts_on_update  = "OVERWRITE"
+      resolve_conflicts_on_create = "OVERWRITE"
+      resolve_conflicts_on_update = "OVERWRITE"
     }
     kube-proxy = {
-      resolve_conflicts_on_create  = "OVERWRITE"
-      resolve_conflicts_on_update  = "OVERWRITE"
+      resolve_conflicts_on_create = "OVERWRITE"
+      resolve_conflicts_on_update = "OVERWRITE"
     }
     vpc-cni = {
-      before_compute                = true
-      resolve_conflicts_on_create  = "OVERWRITE"
-      resolve_conflicts_on_update  = "OVERWRITE"
+      before_compute              = true
+      resolve_conflicts_on_create = "OVERWRITE"
+      resolve_conflicts_on_update = "OVERWRITE"
     }
   }
 
@@ -58,19 +58,30 @@ module "eks" {
       max_size     = 3
       desired_size = 2
       update_config = {
-      max_unavailable = 1
+        max_unavailable = 1
       }
 
       use_latest_ami_release_version = false
-      create_launch_template        = false
-      use_custom_launch_template    = false
-      create_security_group         = false
+      create_launch_template         = false
+      use_custom_launch_template     = false
+      create_security_group          = false
 
-      iam_role_name  = "${var.cluster_name}-node-role"
+      iam_role_name            = "${var.cluster_name}-node-role"
       iam_role_use_name_prefix = false
     }
   }
 
+}
+
+# Immutable versioned Piwigo image artifacts are published here by the app workflow.
+resource "aws_ecr_repository" "piwigo" {
+  name                 = "${var.cluster_name}-piwigo"
+  image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
 }
 
 # OIDC-backed IAM role for Piwigo pods to access the S3 photos bucket.

@@ -28,6 +28,16 @@ output "piwigo_irsa_role_arn" {
   value       = aws_iam_role.piwigo_s3_role.arn
 }
 
+output "piwigo_ecr_repository_url" {
+  description = "ECR repository used by the Piwigo image publishing workflow"
+  value       = aws_ecr_repository.piwigo.repository_url
+}
+
+output "piwigo_domain_name" {
+  description = "Configured Piwigo hostname, if set"
+  value       = var.domain_name
+}
+
 output "nlb_hostname" {
   description = "AWS NLB DNS hostname provisioned by Ingress-Nginx"
   value       = try(data.kubernetes_service_v1.ingress_nginx.status[0].load_balancer[0].ingress[0].hostname, "pending")
@@ -40,7 +50,7 @@ output "piwigo_url" {
 
 output "mysql_service_host" {
   description = "Internal Kubernetes DNS name for MySQL (use in Piwigo setup wizard)"
-  value       = kubernetes_service_v1.mysql.metadata[0].name
+  value       = "piwigo-mysql"
 }
 
 output "mysql_database" {
