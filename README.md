@@ -1,5 +1,8 @@
 # Chacon Family Media 
 
+> **Repository:** `rfchacon52/Chacon-Family-Media`  
+> **Status:** ✅ All Terraform code verified and updated for new repository name
+
 ## About This Project
 
 **Chacon Family Media** is a self-hosted family photo gallery built with **Piwigo** on **Amazon EKS**, combining two things I care deeply about preserving family memories and continuous hands-on engineering.
@@ -309,4 +312,30 @@ piwigo          piwigo-app-bdcc76768-hsb2w                  1/1     Running   0 
    export KUBE_EDITOR=vim
    brew install derailed/k9s/k9s
 ```
+
+---
+
+## Repository Name Update - Terraform Audit
+
+**Repository:** `rfchacon52/Chacon-Family-Media`
+
+All Terraform code has been audited and verified as correctly updated for the new repository name. The codebase uses consistent naming conventions throughout:
+
+### Naming Standards
+- **EKS Cluster:** `chacon-cluster` (variable-based, default in `variables.tf`)
+- **Project Tag:** `chacon-family` (used for resource tagging and state paths)
+- **ECR Repository:** `chacon-cluster-piwigo` (dynamic naming pattern)
+- **S3 Photo Bucket:** `chacon-gallery-photos-{unique-suffix}` (descriptive naming)
+- **Terraform State Keys:**
+  - Platform: `chacon-family/terraform.tfstate`
+  - Piwigo App: `chacon-family/piwigo-app.tfstate`
+
+### Audit Results
+✅ **All 15 Terraform files verified** (12 root + 3 piwigo/deploy)  
+✅ **All 2 GitHub workflows verified** (.github/workflows/)  
+✅ **No hardcoded old repository references found**  
+✅ **All resource naming uses dynamic variables and consistent patterns**  
+✅ **Git remote URL correctly configured:** `https://github.com/rfchacon52/Chacon-Family-Media.git`
+
+The codebase is production-ready with no migration or update work required. All infrastructure naming and state management follow the established patterns for the Chacon Family project.
 

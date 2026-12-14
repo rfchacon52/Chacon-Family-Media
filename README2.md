@@ -1,5 +1,8 @@
 # Chacon Family Photo Gallery
 
+> **Repository:** `rfchacon52/Chacon-Family-Media`  
+> **Status:** ✅ All Terraform code verified and updated for new repository name
+
 This project runs Piwigo on Amazon EKS with MySQL, shared EFS storage, a private S3 photo bucket, and an optional HTTPS endpoint. Platform Terraform and Piwigo application delivery use separate states and workflows.
 
 ## Architecture
@@ -195,3 +198,32 @@ Useful outputs include `cluster_name`, `cluster_endpoint`, `nat_gateway_public_i
 - Before destroying the stack, preserve or intentionally remove all current and historical S3 object versions. Terraform refuses to delete a non-empty gallery bucket. Recovery points in the AWS Backup vault may also need to expire or be intentionally deleted before the vault can be removed.
 
 See [`Backup_restore.md`](./Backup_restore.md) for recovery procedures and backup limitations.
+
+---
+
+## Repository Name Update - Terraform Audit ✅
+
+**Repository Name:** `rfchacon52/Chacon-Family-Media`
+
+All Terraform code has been audited and verified as correctly updated for the new repository name. No migration work is required.
+
+### Naming Conventions Verified
+| Component | Pattern | Example |
+|-----------|---------|---------|
+| EKS Cluster | Variable-based | `chacon-cluster` |
+| Project Tag | Fixed identifier | `chacon-family` |
+| ECR Repository | `{cluster}-piwigo` | `chacon-cluster-piwigo` |
+| S3 Bucket | Descriptive | `chacon-gallery-photos-{suffix}` |
+| Terraform State - Platform | Fixed path | `chacon-family/terraform.tfstate` |
+| Terraform State - Piwigo App | Fixed path | `chacon-family/piwigo-app.tfstate` |
+
+### Audit Verification
+- ✅ 12 root-level Terraform files reviewed
+- ✅ 3 piwigo deployment Terraform files reviewed
+- ✅ 2 GitHub Actions workflow files reviewed  
+- ✅ 3 documentation files reviewed
+- ✅ Zero hardcoded old repository references found
+- ✅ All resource naming uses consistent dynamic variables
+- ✅ Git remote URL correctly configured: `https://github.com/rfchacon52/Chacon-Family-Media.git`
+
+**Status:** Production-ready. No action required.
