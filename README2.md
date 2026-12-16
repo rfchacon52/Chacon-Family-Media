@@ -159,7 +159,7 @@ For the first migration from the previous configuration, apply the platform chan
 
 Configure S3 backend settings to match your state bucket, key, and region. Both Terraform states enable S3 native locking and encryption; the backend role needs access to the state and lock objects.
 
-Set `eks_public_access_cidrs` in an ignored `local-network.auto.tfvars` file to your Mac's public IPv4 CIDR before planning. For example, use `["203.0.113.10/32"]` after replacing the example with your actual IP. Update it when your public IP changes. A GitHub-hosted runner cannot reach the EKS API with only your Mac's IP allowed; use an allowed fixed egress or private VPC runner and supply `TF_VAR_eks_public_access_cidrs` as a JSON list to platform Terraform commands.
+Set `eks_public_access_cidrs` in an ignored `local-network.auto.tfvars` file to your Mac's public IPv4 CIDR before planning. For example, use `["203.0.113.10/32"]` after replacing the example with your actual IP. Set the GitHub repository variable `EKS_PUBLIC_ACCESS_CIDRS` under **Settings → Secrets and variables → Actions → Variables** to the same JSON list, and update both values when your IP changes. A GitHub-hosted runner cannot reach the EKS API with only your Mac's IP allowed; use an allowed fixed egress or private VPC runner.
 
 ```sh
 terraform init \

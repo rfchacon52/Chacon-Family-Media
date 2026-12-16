@@ -40,6 +40,8 @@ jobs:
   terraform:
     name: Terraform ${{ inputs.action }}
     runs-on: ubuntu-latest
+    env:
+      TF_VAR_eks_public_access_cidrs: ${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}
 
     steps:
       - name: Safety check for destroy
@@ -47,6 +49,13 @@ jobs:
         run: |
           echo "::error::Destroy aborted. You must type DESTROY in confirm_destroy."
           exit 1
+
+      - name: Check EKS API CIDR configuration
+        run: |
+          if [ -z "$TF_VAR_eks_public_access_cidrs" ]; then
+            echo "::error::Set the EKS_PUBLIC_ACCESS_CIDRS repository variable to a JSON list of allowed IPv4 CIDRs."
+            exit 1
+          fi
 
       - name: Checkout repository
         uses: actions/checkout@v7

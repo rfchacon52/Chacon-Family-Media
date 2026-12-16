@@ -202,7 +202,9 @@ eks_public_access_cidrs = ["203.0.113.10/32"] # replace with your actual public 
 
 Check your address with `curl -4fsS https://checkip.amazonaws.com` before applying. If your IP changes, update the list and apply from an authorized network or use AWS access to update the endpoint. Private endpoint access remains enabled.
 
-**GitHub-hosted runners will not be able to access the cluster with only your Mac's IP allowed.** Both workflows require Kubernetes API access; use runners with a known allowed egress IP or private VPC connectivity and supply `TF_VAR_eks_public_access_cidrs` as a JSON list to the platform Terraform commands. Do not allow all IPs merely to make CI work. This restriction does not limit visitor access to the application load balancer.
+Set the GitHub repository variable `EKS_PUBLIC_ACCESS_CIDRS` under **Settings → Secrets and variables → Actions → Variables** to the same JSON list, for example `["203.0.113.10/32"]` with your actual IP. Keep it synchronized with the local input; the platform workflow uses it when planning changes to the cluster.
+
+**GitHub-hosted runners will not be able to access the cluster with only your Mac's IP allowed.** Both workflows require Kubernetes API access; use runners with a known allowed egress IP or private VPC connectivity. Do not allow all IPs merely to make CI work. This restriction does not limit visitor access to the application load balancer.
 
 1. Commit and push all `.tf` files, `.terraform.lock.hcl`, and `.github/workflows/main.yml` to `main`.
 2. Open **Actions** -> **Chacon-Family-Workflow** -> **Run workflow**.

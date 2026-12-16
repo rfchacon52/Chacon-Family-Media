@@ -65,8 +65,13 @@ jobs:
         id: infrastructure
         env:
           ACTION: ${{ inputs.action }}
+          TF_VAR_eks_public_access_cidrs: ${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}
         run: |
           set -euo pipefail
+          if [ -z "$TF_VAR_eks_public_access_cidrs" ]; then
+            echo "::error::Set the EKS_PUBLIC_ACCESS_CIDRS repository variable to a JSON list of allowed IPv4 CIDRs."
+            exit 1
+          fi
           terraform init \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
             -backend-config="key=chacon-family/terraform.tfstate" \
