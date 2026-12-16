@@ -75,14 +75,15 @@ jobs:
             -backend-config="encrypt=true"
           # Publish outputs added to the root configuration into an existing state.
           terraform apply -refresh-only -input=false -auto-approve
-          if [ "$(terraform output -json piwigo_ecr_repository_url)" = "null" ]; then
+          ecr_repository=$(terraform output -json | jq -r '.piwigo_ecr_repository_url.value // empty')
+          if [ -z "$ecr_repository" ]; then
             if [ "$ACTION" != "deploy" ]; then
               echo "::error::Piwigo ECR repository is missing. Restore it with the platform workflow before destroying the release."
               exit 1
             fi
             terraform apply -target=aws_ecr_repository.piwigo -input=false -auto-approve
+            ecr_repository=$(terraform output -raw piwigo_ecr_repository_url)
           fi
-          ecr_repository=$(terraform output -raw piwigo_ecr_repository_url)
           s3_bucket=$(terraform output -raw s3_bucket_name)
           domain_name=$(terraform output -raw piwigo_domain_name)
           {
