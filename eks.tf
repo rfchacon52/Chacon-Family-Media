@@ -8,10 +8,11 @@ module "eks" {
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
 
-  endpoint_private_access = true
-  endpoint_public_access  = true
-  enabled_log_types       = ["api", "audit", "authenticator"]
-  authentication_mode     = "API_AND_CONFIG_MAP"
+  endpoint_private_access      = true
+  endpoint_public_access       = true
+  endpoint_public_access_cidrs = var.eks_public_access_cidrs
+  enabled_log_types            = ["api", "audit", "authenticator"]
+  authentication_mode          = "API_AND_CONFIG_MAP"
 
   enable_cluster_creator_admin_permissions = true
   enable_irsa                              = true
@@ -77,7 +78,7 @@ module "eks" {
 resource "aws_ecr_repository" "piwigo" {
   name                 = "${var.cluster_name}-piwigo"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = true
+  force_delete         = false
 
   image_scanning_configuration {
     scan_on_push = true

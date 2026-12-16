@@ -10,6 +10,20 @@ variable "cluster_name" {
   default     = "chacon-cluster"
 }
 
+variable "eks_public_access_cidrs" {
+  description = "IPv4 CIDRs allowed to reach the public EKS API endpoint"
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition = length(var.eks_public_access_cidrs) > 0 && alltrue([
+      for cidr in var.eks_public_access_cidrs :
+      can(cidrnetmask(cidr)) && try(cidrnetmask(cidr) != "0.0.0.0", false)
+    ])
+    error_message = "Provide at least one valid IPv4 CIDR; 0.0.0.0/0 is not allowed."
+  }
+}
+
 variable "node_instance_types" {
   description = "EC2 Spot instance types for EKS worker nodes (medium recommended for CSI + MySQL + Piwigo)"
   type        = list(string)

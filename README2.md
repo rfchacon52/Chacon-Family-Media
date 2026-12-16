@@ -157,7 +157,9 @@ For the first migration from the previous configuration, apply the platform chan
 
 ### Local Terraform workflow
 
-Configure S3 backend settings to match your state bucket, key, and region. The CI workflow enables the S3 native lock file and encryption; the Terraform backend also requires encryption.
+Configure S3 backend settings to match your state bucket, key, and region. Both Terraform states enable S3 native locking and encryption; the backend role needs access to the state and lock objects.
+
+Set `eks_public_access_cidrs` in an ignored `local-network.auto.tfvars` file to your Mac's public IPv4 CIDR before planning. For example, use `["203.0.113.10/32"]` after replacing the example with your actual IP. Update it when your public IP changes. A GitHub-hosted runner cannot reach the EKS API with only your Mac's IP allowed; use an allowed fixed egress or private VPC runner and supply `TF_VAR_eks_public_access_cidrs` as a JSON list to platform Terraform commands.
 
 ```sh
 terraform init \
@@ -182,6 +184,7 @@ Important inputs:
 | --- | --- | --- |
 | `aws_region` | `us-east-1` | AWS region for resources |
 | `cluster_name` | `chacon-cluster` | EKS and resource naming |
+| `eks_public_access_cidrs` | Required | IPv4 CIDRs allowed to reach the public EKS API |
 | `node_instance_types` | `["t3a.medium", "t3.medium"]` | Spot worker types |
 | `enable_https` | `false` | Enables ACM and Route 53 configuration |
 | `route53_zone_name`, `domain_name` | Empty | Required when HTTPS is enabled |
@@ -190,12 +193,13 @@ Useful outputs include `cluster_name`, `cluster_endpoint`, `nat_gateway_public_i
 
 ## Security, backups, and teardown
 
-- EKS API access is enabled on public and private endpoints. The public application load balancer remains internet-facing.
+- EKS API access is enabled on private and CIDR-restricted public endpoints. The public application load balancer remains internet-facing.
 - The gallery S3 bucket blocks public access, enforces bucket-owner ownership, encrypts objects, denies insecure transport, and has `force_destroy = false`.
 - EFS is encrypted at rest. The EBS StorageClass requests encrypted volumes.
 - Terraform state is stored in S3 with encryption and versioning; CI uses S3 native state locking.
 - AWS Backup runs daily at 05:00 UTC with 35-day retention. It covers EFS, S3, and the MySQL EBS volume. The EBS backup is crash-consistent, not a MySQL point-in-time backup.
 - Before destroying the stack, preserve or intentionally remove all current and historical S3 object versions. Terraform refuses to delete a non-empty gallery bucket. Recovery points in the AWS Backup vault may also need to expire or be intentionally deleted before the vault can be removed.
+- The ECR repository refuses deletion while it contains images; preserve or intentionally remove them before destroying it.
 
 See [`Backup_restore.md`](./Backup_restore.md) for recovery procedures and backup limitations.
 

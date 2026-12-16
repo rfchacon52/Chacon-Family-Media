@@ -194,6 +194,16 @@ Argo CD is installed by platform Terraform as a separately managed platform add-
 
 ### 1. Deploy the Cluster Platform (GitHub Actions)
 
+The public EKS API is restricted by the required `eks_public_access_cidrs` variable. For local deployment, put your current public IPv4 address in an ignored `local-network.auto.tfvars` file:
+
+```hcl
+eks_public_access_cidrs = ["203.0.113.10/32"] # replace with your actual public IP
+```
+
+Check your address with `curl -4fsS https://checkip.amazonaws.com` before applying. If your IP changes, update the list and apply from an authorized network or use AWS access to update the endpoint. Private endpoint access remains enabled.
+
+**GitHub-hosted runners will not be able to access the cluster with only your Mac's IP allowed.** Both workflows require Kubernetes API access; use runners with a known allowed egress IP or private VPC connectivity and supply `TF_VAR_eks_public_access_cidrs` as a JSON list to the platform Terraform commands. Do not allow all IPs merely to make CI work. This restriction does not limit visitor access to the application load balancer.
+
 1. Commit and push all `.tf` files, `.terraform.lock.hcl`, and `.github/workflows/main.yml` to `main`.
 2. Open **Actions** -> **Chacon-Family-Workflow** -> **Run workflow**.
 3. Run `action: plan` to review the execution plan, then run `action: apply`.
@@ -239,6 +249,7 @@ First run **Actions** -> **Build and deploy Piwigo** -> **Run workflow** with `a
 Because Terraform owns the Helm release, Kubernetes PVCs (`reclaim_policy = "Delete"`), EFS mount targets, and EKS cluster, `terraform destroy` tears down resources in reverse dependency order cleanly.
 
 The S3 gallery bucket uses `force_destroy = false` to protect photos. Before destroying the stack, back up or intentionally delete all objects and object versions; otherwise Terraform will refuse to remove the non-empty bucket.
+The ECR repository also refuses deletion while it contains images; preserve or intentionally remove them before destroying it.
 
 ### 5. Outputs
 ```text
