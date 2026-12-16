@@ -176,6 +176,8 @@ The platform Terraform state remains in `chacon-family/terraform.tfstate`. It ow
 
 The Piwigo workflow is manually dispatched with `action: deploy` and an exact LinuxServer Piwigo image tag (for example, `16.4.0-ls363`). It builds a versioned wrapper image, pushes it to the immutable ECR repository with the Git commit SHA and run attempt as its tag, then runs Terraform plan and apply without an approval gate. The workflow input updates the deployed image tag and applies it immediately, without a separate chart edit or review step. Use `action: destroy` with `confirm_destroy: DESTROY` to remove the app release.
 
+If the platform-managed ECR repository has been deleted, a deploy recreates it with a targeted Terraform apply before publishing the new image. Previously deleted images are not restored. Restore the repository using the platform workflow before destroying the app release.
+
 ### One-time migration for an existing cluster
 
 1. Apply the updated platform Terraform from **Actions → Chacon-Family-Workflow → apply**. This removes the old Piwigo and MySQL Deployments/Services, IRSA ServiceAccount, and Piwigo Ingress from the platform state and cluster. Expect a short service outage during the handoff.
